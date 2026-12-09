@@ -909,13 +909,14 @@ function gstrRemarksHtml(){
  return `<div style="margin:12px 14px;padding:14px 16px;background:#fff;border:1px solid #dfe5f2;border-radius:10px"><div style="font-size:14px">Pending Remarks — ${esc(m)}</div><div style="font-size:12px;color:#2f4fd8;margin:2px 0 10px">Uncleared remarks for this month and earlier months block JSON generation. Clear only after completing the work.</div>`+
  `<div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap"><select style="width:130px" onchange="RS.remRet=this.value">${["GSTR-1","GSTR-3B"].map(o=>`<option ${(RS.remRet||"GSTR-1")===o?"selected":""}>${o}</option>`).join("")}</select><input style="width:170px" placeholder="Invoice No. (optional)" value="${esc(RS.remInv||"")}" oninput="RS.remInv=this.value"><textarea style="flex:1;min-width:240px;height:54px" placeholder="Pending work&#10;Example: Amend invoice TE/70 in GSTR-1A" oninput="RS.remText=this.value;const b=document.getElementById('remSave');if(b)b.style.opacity=this.value.trim()?1:.5">${esc(RS.remText||"")}</textarea><button id="remSave" style="opacity:${ok?1:.5}" onclick="remAdd()">Save Remark</button></div>`+
  (list.length?`<table style="margin-top:12px"><tr><th>Month</th><th>Return</th><th>Invoice</th><th>Remark</th><th>Status</th><th>Action</th></tr>${list.map(r=>`<tr><td>${esc(r.month)}</td><td>${esc(r.ret)}</td><td>${esc(r.inv||"—")}</td><td>${esc(r.text)}</td><td>Pending</td><td><button class="g" onclick="remClear('${r.id}')">Mark Cleared</button></td></tr>`).join("")}</table>`:`<div style="margin-top:10px;font-size:13px;color:#15803d">✔ Koi pending remark nahi hai.</div>`)+`</div>`}
-function itcOpenSet(k,h,v){DB.itcOpen=DB.itcOpen||{};const o=DB.itcOpen[k]=DB.itcOpen[k]||{};if(String(v).trim()===""||!(+v))delete o[h];else o[h]=+v;if(!Object.keys(o).length)delete DB.itcOpen[k];save();render()}
-function itcOpenAuto(k){if(DB.itcOpen)delete DB.itcOpen[k];save();render()}
-function itcMonths(){const S=new Set();["sale","salereturn","purchase","purchasereturn"].forEach(k=>(DB[k]||[]).forEach(x=>{if(x.date)S.add(String(x.date).slice(0,7))}));Object.keys(DB.itcOpen||{}).forEach(k=>{if(/^\d{4}-\d{2}$/.test(k))S.add(k)});return [...S].sort()}
+function itcStore(mk){const c=comp().id||"";DB.itcOpenCo=DB.itcOpenCo||{};return mk?(DB.itcOpenCo[c]=DB.itcOpenCo[c]||{}):(DB.itcOpenCo[c]||{})}
+function itcOpenSet(k,h,v){const st=itcStore(1),o=st[k]=st[k]||{};if(String(v).trim()===""||!(+v))delete o[h];else o[h]=+v;if(!Object.keys(o).length)delete st[k];save();render()}
+function itcOpenAuto(k){delete itcStore(1)[k];save();render()}
+function itcMonths(){const S=new Set();["sale","salereturn","purchase","purchasereturn"].forEach(k=>(DB[k]||[]).forEach(x=>{if(x.date)S.add(String(x.date).slice(0,7))}));Object.keys(itcStore()).forEach(k=>{if(/^\d{4}-\d{2}$/.test(k))S.add(k)});return [...S].sort()}
 function itcPrev(m){const a=m.split("-").map(Number),d=new Date(a[0],a[1]-2,1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")}
 function itcMonth(m,memo){
  memo=memo||{};if(memo[m])return memo[m];
- const first=itcMonths()[0],H=["ig","cg","sg","cs"],mn=(DB.itcOpen||{})[m]||{};
+ const first=itcMonths()[0],H=["ig","cg","sg","cs"],mn=itcStore()[m]||{};
  const au=(first&&m>first)?itcMonth(itcPrev(m),memo).cl:{ig:0,cg:0,sg:0,cs:0},op={},man={};
  H.forEach(h=>{const f=Object.prototype.hasOwnProperty.call(mn,h)&&(+mn[h]||0)!==0;man[h]=f;op[h]=r2(f?+mn[h]:(au[h]||0))});
  const lb={ig:0,cg:0,sg:0};
@@ -938,7 +939,7 @@ function gstrCompHtml(){
  [["purchase",1],["purchasereturn",-1]].forEach(([k,sg])=>(DB[k]||[]).filter(x=>!m_||String(x.date).startsWith(m_)).forEach(x=>{const g=gstCalc(x);pa(g.pt.gstin?(k==="purchase"?pur:pcn):unr,g,sg)}));
  const rcm=unr,tvB=sum(rcm,pur,pcn),ntr=a=>({nt:1,n:0,tv:0,ig:a.ig,cg:a.cg,sg:a.sg,cs:0}),
  itc={ig:pur.ig+pcn.ig,cg:pur.cg+pcn.cg,sg:pur.sg+pcn.sg},
- OK=m_||"all",IM=m_?itcMonth(m_):null,OP=IM?IM.op:Object.assign({ig:0,cg:0,sg:0,cs:0},(DB.itcOpen||{})[OK]||{}),
+ OK=m_||"all",IM=m_?itcMonth(m_):null,OP=IM?IM.op:Object.assign({ig:0,cg:0,sg:0,cs:0},itcStore()[OK]||{}),
  pool={ig:OP.ig+itc.ig,cg:OP.cg+itc.cg,sg:OP.sg+itc.sg,cs:OP.cs},
  U=(()=>{const lb={ig:tot.ig,cg:tot.cg,sg:tot.sg},cr={ig:pool.ig,cg:pool.cg,sg:pool.sg},u={ig:{ig:0,cg:0,sg:0},cg:{ig:0,cg:0,sg:0},sg:{ig:0,cg:0,sg:0}};
   const use=(c,h)=>{const x=Math.max(0,Math.min(cr[c],lb[h]));cr[c]-=x;lb[h]-=x;u[c][h]+=x};
