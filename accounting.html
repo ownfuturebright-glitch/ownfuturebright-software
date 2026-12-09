@@ -286,7 +286,7 @@ const tx=(t)=>({title:t,tx:1,f:[
 const M={
  company:{title:"Company Master",f:[{k:"name",l:"Company Name",r:1},{k:"printname",l:"Print Name"},{k:"shortname",l:"Short Name"},{k:"country",l:"Country"},{k:"stcode",l:"State"},{k:"pin",l:"Pincode"},{k:"fy",l:"Financial Year"},{k:"fyfrom",l:"F.Y. Beginning From",t:"date"},{k:"books",l:"Books Commencing From",t:"date"},{k:"address",l:"Address 1",t:"textarea"},{k:"address2",l:"Address 2",t:"textarea"},{k:"gstin",l:"GSTIN"},{k:"pan",l:"PAN"},{k:"phone",l:"Phone"},{k:"email",l:"Email"},{k:"acname",l:"Accountant Name"},{k:"acphone",l:"Accountant Phone"}]},
  party:{title:"Party Master",f:[{k:"name",l:"Party Name",r:1},{k:"type",l:"Type",opts:["Customer","Supplier","Both"]},{k:"cash",l:"Cash Party (not shown in Outstanding)",opts:["No","Yes"]},{k:"phone",l:"Phone"},{k:"vehicle",l:"Vehicle Number"},{k:"city",l:"City"},{k:"gstin",l:"GSTIN"},{k:"addr",l:"Address 1"},{k:"addr2",l:"Address 2"},{k:"pin",l:"Pin Code"},{k:"stcode",l:"State Code (e.g. 07)"},{k:"opening",l:"Opening Balance (Dr +ve / Cr -ve)",t:"number"}]},
- item:{title:"Item Master",f:[{k:"name",l:"Item Name",r:1},{k:"code",l:"Item Code"},{k:"unit",l:"Unit",opts:UNITS},{k:"srate",l:"Sale Rate",t:"number"},{k:"prate",l:"Purchase Rate",t:"number"},{k:"openq",l:"Opening Stock Qty",t:"number"},{k:"minq",l:"Low Stock Limit (Qty, blank = 10)",t:"number"},{k:"roq",l:"Reorder Qty (Auto PO)",t:"number"},{k:"supp",l:"Default Supplier (Auto PO)",src:"party"},{k:"hsn",l:"HSN Code"},{k:"gst",l:"GST %",t:"number"}]},
+ item:{title:"Item Master",f:[{k:"name",l:"Item Name",r:1},{k:"code",l:"Item Code"},{k:"unit",l:"Unit",opts:UNITS},{k:"srate",l:"Sale Rate",t:"number"},{k:"prate",l:"Purchase Rate",t:"number"},{k:"margin",l:"Default Sale Margin % (on cost, optional)",t:"number"},{k:"openq",l:"Opening Stock Qty",t:"number"},{k:"minq",l:"Low Stock Limit (Qty, blank = 10)",t:"number"},{k:"roq",l:"Reorder Qty (Auto PO)",t:"number"},{k:"supp",l:"Default Supplier (Auto PO)",src:"party"},{k:"hsn",l:"HSN Code"},{k:"gst",l:"GST %",t:"number"}]},
  stock:{title:"Stocks (Adjustment)",f:[{k:"date",l:"Date",t:"date",r:1},{k:"item",l:"Item",src:"item",r:1},{k:"type",l:"Type",opts:["In","Out"],r:1},{k:"qty",l:"Qty",t:"number",r:1},{k:"remark",l:"Remark"}]},
  sale:tx("Sale Entry"), purchase:tx("Purchase Entry"), salereturn:tx("Credit Note (Sale Return)"), purchasereturn:tx("Debit Note (Purchase Return)"),
  po:{title:"Purchase Order",tx:1,f:[{k:"date",l:"Date",t:"date",r:1},{k:"party",l:"Supplier",src:"party",r:1},{k:"item",l:"Item",src:"item",r:1},{k:"qty",l:"Qty",t:"number",r:1},{k:"rate",l:"Rate",t:"number",r:1},{k:"status",l:"Status",opts:["Pending","Received","Cancelled"]},{k:"remark",l:"Remark"}]},
@@ -1824,7 +1824,7 @@ function sfCompute(){
 }
 function sfUpd(){
  const m=sfCompute(),S=(id,v)=>{const e=$(id);if(e)e.textContent=v},R0=v=>"₹"+n2(v);
- m.L.forEach((o,i)=>{{const e=$("c_stk"+i);if(e)e.innerHTML=sfStockInfo(i)}S("c_t"+i,R0(o.t));S("c_c"+i,R0(o.cg));S("c_s"+i,R0(o.sg));S("c_g"+i,R0(o.ig));S("c_o"+i,R0(o.tot))});
+ m.L.forEach((o,i)=>{{const e=$("c_stk"+i);if(e)e.innerHTML=sfStockInfo(i);const g=$("c_mi"+i);if(g)g.innerHTML=sfMgInfo(i)}S("c_t"+i,R0(o.t));S("c_c"+i,R0(o.cg));S("c_s"+i,R0(o.sg));S("c_g"+i,R0(o.ig));S("c_o"+i,R0(o.tot))});
  S("t_sub",R0(m.sub));S("t_id","−"+R0(m.idisc));S("t_pd","−"+R0(m.idPost));S("t_tv",R0(m.tv));S("t_dc",R0(m.dc));S("t_cg",R0(m.cg));S("t_sg",R0(m.sg));S("t_ig",R0(m.ig));
  S("t_rd",(m.round>=0?"+":"−")+R0(Math.abs(m.round)));S("t_gt",R0(m.grand));
 }
@@ -1834,7 +1834,8 @@ function sfRow(i,k,v){RS.sf.items[i][k]=v;sfUpd()}
 function sfPick(i,name,io){
  const l=RS.sf.items[i],n=String(name).trim().toLowerCase(),it=io||DB.item.find(z=>z.name.toLowerCase()===n||(z.code&&z.code.toLowerCase()===n));
  l.name=name;
- if(it){l.item=it.id;l.name=it.name;l.hsn=String(hsnFix(it.hsn||""));l.unit=UNITS.find(u=>u.toLowerCase()===String(it.unit||"").toLowerCase())||"Nos";l.rate=it[KC[cur].rate]||"";l.gst=(it.gst!==undefined&&it.gst!=="")?String(it.gst):"18"}
+ if(it){l.item=it.id;l.name=it.name;l.hsn=String(hsnFix(it.hsn||""));l.unit=UNITS.find(u=>u.toLowerCase()===String(it.unit||"").toLowerCase())||"Nos";l.rate=it[KC[cur].rate]||"";l.gst=(it.gst!==undefined&&it.gst!=="")?String(it.gst):"18";
+  if(cur==="sale"){const co=sfCostOpts(l);l.cost=co[0]?String(co[0].v):"";l.mtype="pct";l.mval=(it.margin!==undefined&&it.margin!==""&&+it.margin>0)?String(it.margin):"";if(l.mval!==""&&+l.cost>0)l.rate=String(Math.round(+l.cost*(1+(+l.mval)/100)*100)/100)}}
  else l.item="";
  render();
 }
@@ -3675,6 +3676,47 @@ function purchasePrint(rec,k){
 const salePrintId=id=>{const x=DB[cur].find(s=>s.id===id);if(x)printMenu(x,cur)};
 const salePrintForm=()=>{if(!RS.sf.party){alert("Please select a party first");return}const r=sfBuild();if(RS.sf.id&&!r.id)r.id=RS.sf.id;printMenu(r,cur)};
 const SAVEICO='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>';
+function sfLots(it){
+ const f=RS.sf,ins=[];
+ if(+it.openq>0)ins.push({d:"0000",q:+it.openq,r:+it.prate||0});
+ DB.purchase.forEach(x=>lines(x).forEach(l=>{if(l.item!==it.id)return;const q=+l.qty||0;if(q<=0)return;let r=(+l.rate||0)*(1-(+l.disc||0)/100);if(!r)r=(+l.taxable||0)/q;ins.push({d:x.date||"",q,r})}));
+ ins.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+ const sum=k=>DB[k].reduce((a,x)=>a+((f&&f.id&&k===cur&&x.id===f.id)?0:lines(x).filter(l=>l.item===it.id).reduce((b,l)=>b+(+l.qty||0),0)),0);
+ let out=sum("sale")+sum("purchasereturn")-sum("salereturn");
+ DB.stock.filter(x=>x.item===it.id).forEach(x=>out+=(x.type==="In"?-1:1)*(+x.qty||0));
+ const m=[];
+ for(const g of ins){let q=g.q;if(out>0){const t=Math.min(out,q);out-=t;q-=t}if(q>0){const r=Math.round(g.r*100)/100,e=m.find(z=>z.r===r);e?e.q+=q:m.push({r,q})}}
+ if(!m.length){const lr=ins.length?Math.round(ins[ins.length-1].r*100)/100:(+it.prate||0);if(lr>0)m.push({r:lr,q:0})}
+ return m;
+}
+function sfCostOpts(l){
+ const it=DB.item.find(z=>z.id===l.item);if(!it)return [];
+ const lots=sfLots(it).filter(g=>g.r>0),rd=v=>Math.round(v*1000)/1000;
+ const o=lots.map(g=>({v:g.r,t:"₹"+n2(g.r)+(g.q>0?" • "+rd(g.q)+" left":" • last purchase")}));
+ const act=lots.filter(g=>g.q>0);
+ if(act.length>1){const tq=act.reduce((a,g)=>a+g.q,0),avg=Math.round(act.reduce((a,g)=>a+g.r*g.q,0)/tq*100)/100;o.push({v:avg,t:"Average ₹"+n2(avg)})}
+ if(+it.prate>0&&!o.some(z=>z.v===+it.prate))o.push({v:+it.prate,t:"Item Master ₹"+n2(it.prate)});
+ return o;
+}
+function sfCostVal(l){return +(l.cost!==undefined&&l.cost!==""?l.cost:((sfCostOpts(l)[0]||{}).v))||0}
+function sfMgInfo(i){
+ const l=RS.sf.items[i];if(!l||cur!=="sale"||!l.item)return "";
+ const c=sfCostVal(l),r=+l.rate||0;if(!(c>0&&r>0))return "";
+ const d=r-c;return `<b style="color:${d<0?"#c62828":"#2e7d32"}">Profit: ₹${n2(d)} (${n2(d/c*100)}%)${d<0?" ⚠ below cost":""}</b>`;
+}
+function sfCostHtml(l,i){
+ if(cur!=="sale"||!l.item)return "";
+ const co=sfCostOpts(l);if(!co.length)return "";
+ const cv=sfCostVal(l),sel='style="padding:3px 4px"';
+ return `<div style="margin-top:5px;white-space:nowrap;font-size:12px;color:#6b7690">Cost <select style="width:150px;padding:3px 4px" onchange="sfCost(${i},this.value)">${co.map(o=>`<option value="${o.v}" ${o.v===cv?"selected":""}>${o.t}</option>`).join("")}</select> + <select style="width:52px;padding:3px 4px" onchange="sfMg(${i},'mtype',this.value)"><option value="pct" ${l.mtype!=="amt"?"selected":""}>%</option><option value="amt" ${l.mtype==="amt"?"selected":""}>₹</option></select> <input type="number" step="any" min="0" id="sf_mval${i}" style="width:72px;padding:3px 6px" placeholder="Margin" value="${esc(l.mval||"")}" oninput="sfMg(${i},'mval',this.value)"> <span id="c_mi${i}">${sfMgInfo(i)}</span></div>`;
+}
+function sfCost(i,v){RS.sf.items[i].cost=v;sfMg(i,null)}
+function sfMg(i,k,v){
+ const l=RS.sf.items[i];if(k)l[k]=v;
+ const c=sfCostVal(l);
+ if(String(l.mval||"")!==""&&c>0){const m=+l.mval||0,r=Math.round((l.mtype==="amt"?c+m:c*(1+m/100))*100)/100;l.rate=String(r);const e=$("sf_rate"+i);if(e)e.value=l.rate}
+ sfUpd();
+}
 function sfStockInfo(i){
  const f=RS.sf,l=f.items[i];if(!l||!l.item)return "";
  const it=DB.item.find(z=>z.id===l.item);if(!it)return "";
@@ -3687,8 +3729,8 @@ function sfStockInfo(i){
 }
 function sfRowHtml(l,i,m){
  const o=m.L[i],bad=l.name&&!l.item,gl=[...new Set([...GSTR,+l.gst||0])].sort((a,b)=>a-b);
- const num=(k,w)=>`<input type="number" step="any" min="0" style="width:${w}px" value="${esc(l[k])}" oninput="sfRow(${i},'${k}',this.value)">`;
- return `<tr><td>${i+1}</td><td><input list="dl_items" style="min-width:190px;${bad?"border-color:#e53935":""}" placeholder="Search item..." value="${esc(l.name)}" onchange="sfPick(${i},this.value)"><div id="c_stk${i}" style="margin-top:5px;white-space:nowrap">${sfStockInfo(i)}</div>${bad?`<div style="margin-top:4px;white-space:nowrap"><a class="lnk" style="font-size:12px;color:#e53935" onclick="sfAddItem(${i})">➕ Add “${esc(l.name)}” to Item Master</a></div>`:""}</td><td><input style="width:90px" value="${esc(l.hsn)}" oninput="sfRow(${i},'hsn',this.value)"></td><td><select style="width:80px" onchange="sfRow(${i},'unit',this.value)">${UNITS.map(u=>`<option ${u===l.unit?"selected":""}>${u}</option>`).join("")}</select></td><td>${num("qty",80)}</td><td>${num("rate",95)}</td><td>${num("disc",80)}</td><td id="c_t${i}">₹${n2(o.t)}</td><td><select style="width:74px" onchange="sfRow(${i},'gst',this.value)">${gl.map(g=>`<option ${String(g)===String(+l.gst)?"selected":""}>${g}</option>`).join("")}</select></td>${m.intra?`<td id="c_c${i}">₹${n2(o.cg)}</td><td id="c_s${i}">₹${n2(o.sg)}</td>`:`<td id="c_g${i}">₹${n2(o.ig)}</td>`}<td id="c_o${i}"><b>₹${n2(o.tot)}</b></td><td><button class="d" style="padding:3px 8px" onclick="sfDel(${i})" title="Remove row">✕</button></td></tr>`;
+ const num=(k,w)=>`<input type="number" step="any" min="0" id="sf_${k}${i}" style="width:${w}px" value="${esc(l[k])}" oninput="sfRow(${i},'${k}',this.value)">`;
+ return `<tr><td>${i+1}</td><td><input list="dl_items" style="min-width:190px;${bad?"border-color:#e53935":""}" placeholder="Search item..." value="${esc(l.name)}" onchange="sfPick(${i},this.value)"><div id="c_stk${i}" style="margin-top:5px;white-space:nowrap">${sfStockInfo(i)}</div>${sfCostHtml(l,i)}${bad?`<div style="margin-top:4px;white-space:nowrap"><a class="lnk" style="font-size:12px;color:#e53935" onclick="sfAddItem(${i})">➕ Add “${esc(l.name)}” to Item Master</a></div>`:""}</td><td><input style="width:90px" value="${esc(l.hsn)}" oninput="sfRow(${i},'hsn',this.value)"></td><td><select style="width:80px" onchange="sfRow(${i},'unit',this.value)">${UNITS.map(u=>`<option ${u===l.unit?"selected":""}>${u}</option>`).join("")}</select></td><td>${num("qty",80)}</td><td>${num("rate",95)}</td><td>${num("disc",80)}</td><td id="c_t${i}">₹${n2(o.t)}</td><td><select style="width:74px" onchange="sfRow(${i},'gst',this.value)">${gl.map(g=>`<option ${String(g)===String(+l.gst)?"selected":""}>${g}</option>`).join("")}</select></td>${m.intra?`<td id="c_c${i}">₹${n2(o.cg)}</td><td id="c_s${i}">₹${n2(o.sg)}</td>`:`<td id="c_g${i}">₹${n2(o.ig)}</td>`}<td id="c_o${i}"><b>₹${n2(o.tot)}</b></td><td><button class="d" style="padding:3px 8px" onclick="sfDel(${i})" title="Remove row">✕</button></td></tr>`;
 }
 const GSTR=[0,5,12,18,28];
 function renderSale(){
