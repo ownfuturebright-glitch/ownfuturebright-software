@@ -1824,7 +1824,7 @@ function sfCompute(){
 }
 function sfUpd(){
  const m=sfCompute(),S=(id,v)=>{const e=$(id);if(e)e.textContent=v},R0=v=>"₹"+n2(v);
- m.L.forEach((o,i)=>{S("c_t"+i,R0(o.t));S("c_c"+i,R0(o.cg));S("c_s"+i,R0(o.sg));S("c_g"+i,R0(o.ig));S("c_o"+i,R0(o.tot))});
+ m.L.forEach((o,i)=>{{const e=$("c_stk"+i);if(e)e.innerHTML=sfStockInfo(i)}S("c_t"+i,R0(o.t));S("c_c"+i,R0(o.cg));S("c_s"+i,R0(o.sg));S("c_g"+i,R0(o.ig));S("c_o"+i,R0(o.tot))});
  S("t_sub",R0(m.sub));S("t_id","−"+R0(m.idisc));S("t_pd","−"+R0(m.idPost));S("t_tv",R0(m.tv));S("t_dc",R0(m.dc));S("t_cg",R0(m.cg));S("t_sg",R0(m.sg));S("t_ig",R0(m.ig));
  S("t_rd",(m.round>=0?"+":"−")+R0(Math.abs(m.round)));S("t_gt",R0(m.grand));
 }
@@ -3675,10 +3675,20 @@ function purchasePrint(rec,k){
 const salePrintId=id=>{const x=DB[cur].find(s=>s.id===id);if(x)printMenu(x,cur)};
 const salePrintForm=()=>{if(!RS.sf.party){alert("Please select a party first");return}const r=sfBuild();if(RS.sf.id&&!r.id)r.id=RS.sf.id;printMenu(r,cur)};
 const SAVEICO='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>';
+function sfStockInfo(i){
+ const f=RS.sf,l=f.items[i];if(!l||!l.item)return "";
+ const it=DB.item.find(z=>z.id===l.item);if(!it)return "";
+ const sgn={purchase:1,salereturn:1,sale:-1,purchasereturn:-1}[cur];if(!sgn)return "";
+ let base=stockQty(it);
+ if(f.id){const old=(DB[cur]||[]).find(z=>z.id===f.id);if(old)base-=sgn*lines(old).filter(z=>z.item===it.id).reduce((a,z)=>a+(+z.qty||0),0)}
+ const q=f.items.filter(z=>z.item===it.id).reduce((a,z)=>a+(+z.qty||0),0),after=base+sgn*q,r3=v=>Math.round(v*1000)/1000;
+ const u=esc(l.unit||it.unit||"");
+ return `<span style="color:#6b7690">Stock: <b style="color:${base<0?"#e53935":"#2e7d32"}">${r3(base)} ${u}</b></span>`+(q?` <span style="color:#6b7690">→ After this entry: <b style="color:${after<0?"#e53935":"#1565c0"}">${r3(after)} ${u}</b></span>`:"");
+}
 function sfRowHtml(l,i,m){
  const o=m.L[i],bad=l.name&&!l.item,gl=[...new Set([...GSTR,+l.gst||0])].sort((a,b)=>a-b);
  const num=(k,w)=>`<input type="number" step="any" min="0" style="width:${w}px" value="${esc(l[k])}" oninput="sfRow(${i},'${k}',this.value)">`;
- return `<tr><td>${i+1}</td><td><input list="dl_items" style="min-width:190px;${bad?"border-color:#e53935":""}" placeholder="Search item..." value="${esc(l.name)}" onchange="sfPick(${i},this.value)">${bad?`<div style="margin-top:4px;white-space:nowrap"><a class="lnk" style="font-size:12px;color:#e53935" onclick="sfAddItem(${i})">➕ Add “${esc(l.name)}” to Item Master</a></div>`:""}</td><td><input style="width:90px" value="${esc(l.hsn)}" oninput="sfRow(${i},'hsn',this.value)"></td><td><select style="width:80px" onchange="sfRow(${i},'unit',this.value)">${UNITS.map(u=>`<option ${u===l.unit?"selected":""}>${u}</option>`).join("")}</select></td><td>${num("qty",80)}</td><td>${num("rate",95)}</td><td>${num("disc",80)}</td><td id="c_t${i}">₹${n2(o.t)}</td><td><select style="width:74px" onchange="sfRow(${i},'gst',this.value)">${gl.map(g=>`<option ${String(g)===String(+l.gst)?"selected":""}>${g}</option>`).join("")}</select></td>${m.intra?`<td id="c_c${i}">₹${n2(o.cg)}</td><td id="c_s${i}">₹${n2(o.sg)}</td>`:`<td id="c_g${i}">₹${n2(o.ig)}</td>`}<td id="c_o${i}"><b>₹${n2(o.tot)}</b></td><td><button class="d" style="padding:3px 8px" onclick="sfDel(${i})" title="Remove row">✕</button></td></tr>`;
+ return `<tr><td>${i+1}</td><td><input list="dl_items" style="min-width:190px;${bad?"border-color:#e53935":""}" placeholder="Search item..." value="${esc(l.name)}" onchange="sfPick(${i},this.value)"><div id="c_stk${i}" style="font-size:11.5px;margin-top:3px;white-space:nowrap">${sfStockInfo(i)}</div>${bad?`<div style="margin-top:4px;white-space:nowrap"><a class="lnk" style="font-size:12px;color:#e53935" onclick="sfAddItem(${i})">➕ Add “${esc(l.name)}” to Item Master</a></div>`:""}</td><td><input style="width:90px" value="${esc(l.hsn)}" oninput="sfRow(${i},'hsn',this.value)"></td><td><select style="width:80px" onchange="sfRow(${i},'unit',this.value)">${UNITS.map(u=>`<option ${u===l.unit?"selected":""}>${u}</option>`).join("")}</select></td><td>${num("qty",80)}</td><td>${num("rate",95)}</td><td>${num("disc",80)}</td><td id="c_t${i}">₹${n2(o.t)}</td><td><select style="width:74px" onchange="sfRow(${i},'gst',this.value)">${gl.map(g=>`<option ${String(g)===String(+l.gst)?"selected":""}>${g}</option>`).join("")}</select></td>${m.intra?`<td id="c_c${i}">₹${n2(o.cg)}</td><td id="c_s${i}">₹${n2(o.sg)}</td>`:`<td id="c_g${i}">₹${n2(o.ig)}</td>`}<td id="c_o${i}"><b>₹${n2(o.tot)}</b></td><td><button class="d" style="padding:3px 8px" onclick="sfDel(${i})" title="Remove row">✕</button></td></tr>`;
 }
 const GSTR=[0,5,12,18,28];
 function renderSale(){
