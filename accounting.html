@@ -824,8 +824,8 @@ function gstCalc(x){
  return {it:DB.item.find(i=>i.id===(L[0]||{}).item)||{},pt,c,lines:L,tv,rt:rs.size===1?[...rs][0]:"",tax,intra,pos,cg:intra?tax/2:0,sg:intra?tax/2:0,ig:intra?0:tax,tot:tv+tax-(+x.postDisc||0)};
 }
 const gm=()=>RS.gm===undefined?today().slice(0,7):RS.gm;
-function gstRows(){
- const m=gm(),rows=[];
+function gstRows(mm){
+ const m=mm===undefined?gm():mm,rows=[];
  [["sale"],["salereturn"]].forEach(([k])=>DB[k].filter(x=>!m||String(x.date).startsWith(m)).forEach(x=>{const g=gstCalc(x);const big=!g.intra&&g.tot>250000;rows.push({k,sec:k==="sale"?(g.pt.gstin?"B2B":(big?"B2CL":"B2CS")):(g.pt.gstin?"CDNR":(big?"CDNUR":"B2CS (Return)")),g,x,no:docNo(k,x)})}));
  return rows.sort((a,b)=>a.x.date<b.x.date?-1:a.x.date>b.x.date?1:0);
 }
@@ -909,7 +909,23 @@ function gstrRemarksHtml(){
  return `<div style="margin:12px 14px;padding:14px 16px;background:#fff;border:1px solid #dfe5f2;border-radius:10px"><div style="font-size:14px">Pending Remarks — ${esc(m)}</div><div style="font-size:12px;color:#2f4fd8;margin:2px 0 10px">Uncleared remarks for this month and earlier months block JSON generation. Clear only after completing the work.</div>`+
  `<div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap"><select style="width:130px" onchange="RS.remRet=this.value">${["GSTR-1","GSTR-3B"].map(o=>`<option ${(RS.remRet||"GSTR-1")===o?"selected":""}>${o}</option>`).join("")}</select><input style="width:170px" placeholder="Invoice No. (optional)" value="${esc(RS.remInv||"")}" oninput="RS.remInv=this.value"><textarea style="flex:1;min-width:240px;height:54px" placeholder="Pending work&#10;Example: Amend invoice TE/70 in GSTR-1A" oninput="RS.remText=this.value;const b=document.getElementById('remSave');if(b)b.style.opacity=this.value.trim()?1:.5">${esc(RS.remText||"")}</textarea><button id="remSave" style="opacity:${ok?1:.5}" onclick="remAdd()">Save Remark</button></div>`+
  (list.length?`<table style="margin-top:12px"><tr><th>Month</th><th>Return</th><th>Invoice</th><th>Remark</th><th>Status</th><th>Action</th></tr>${list.map(r=>`<tr><td>${esc(r.month)}</td><td>${esc(r.ret)}</td><td>${esc(r.inv||"—")}</td><td>${esc(r.text)}</td><td>Pending</td><td><button class="g" onclick="remClear('${r.id}')">Mark Cleared</button></td></tr>`).join("")}</table>`:`<div style="margin-top:10px;font-size:13px;color:#15803d">✔ Koi pending remark nahi hai.</div>`)+`</div>`}
-function itcOpenSet(k,h,v){DB.itcOpen=DB.itcOpen||{};const o=DB.itcOpen[k]=DB.itcOpen[k]||{};o[h]=+v||0;save();render()}
+function itcOpenSet(k,h,v){DB.itcOpen=DB.itcOpen||{};const o=DB.itcOpen[k]=DB.itcOpen[k]||{};if(String(v).trim()===""||!(+v))delete o[h];else o[h]=+v;if(!Object.keys(o).length)delete DB.itcOpen[k];save();render()}
+function itcOpenAuto(k){if(DB.itcOpen)delete DB.itcOpen[k];save();render()}
+function itcMonths(){const S=new Set();["sale","salereturn","purchase","purchasereturn"].forEach(k=>(DB[k]||[]).forEach(x=>{if(x.date)S.add(String(x.date).slice(0,7))}));Object.keys(DB.itcOpen||{}).forEach(k=>{if(/^\d{4}-\d{2}$/.test(k))S.add(k)});return [...S].sort()}
+function itcPrev(m){const a=m.split("-").map(Number),d=new Date(a[0],a[1]-2,1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")}
+function itcMonth(m,memo){
+ memo=memo||{};if(memo[m])return memo[m];
+ const first=itcMonths()[0],H=["ig","cg","sg","cs"],mn=(DB.itcOpen||{})[m]||{};
+ const au=(first&&m>first)?itcMonth(itcPrev(m),memo).cl:{ig:0,cg:0,sg:0,cs:0},op={},man={};
+ H.forEach(h=>{const f=Object.prototype.hasOwnProperty.call(mn,h)&&(+mn[h]||0)!==0;man[h]=f;op[h]=r2(f?+mn[h]:(au[h]||0))});
+ const lb={ig:0,cg:0,sg:0};
+ gstRows(m).forEach(({k,g})=>{const sg=k==="sale"?1:-1;lb.ig+=sg*g.ig;lb.cg+=sg*g.cg;lb.sg+=sg*g.sg});
+ const itc={ig:0,cg:0,sg:0};
+ [["purchase",1],["purchasereturn",-1]].forEach(([k,sg])=>(DB[k]||[]).filter(x=>String(x.date).startsWith(m)).forEach(x=>{const g=gstCalc(x);if(g.pt.gstin){itc.ig+=sg*g.ig;itc.cg+=sg*g.cg;itc.sg+=sg*g.sg}}));
+ const cr={ig:op.ig+itc.ig,cg:op.cg+itc.cg,sg:op.sg+itc.sg};
+ const use=(c,h)=>{const x=Math.max(0,Math.min(cr[c],lb[h]));cr[c]-=x;lb[h]-=x};
+ use("ig","ig");use("ig","cg");use("ig","sg");use("cg","cg");use("cg","ig");use("sg","sg");use("sg","ig");
+ return memo[m]={op,man,auto:au,hasPrev:!!(first&&m>first),cl:{ig:r2(cr.ig),cg:r2(cr.cg),sg:r2(cr.sg),cs:op.cs}}}
 function gstrCompHtml(){
  const rows=gstRows(),Z=()=>({n:0,tv:0,ig:0,cg:0,sg:0,cs:0}),add=(a,g,sg)=>{a.n++;a.tv+=sg*g.tv;a.ig+=sg*g.ig;a.cg+=sg*g.cg;a.sg+=sg*g.sg},sum=(...l)=>l.reduce((a,b)=>({n:a.n+b.n,tv:a.tv+b.tv,ig:a.ig+b.ig,cg:a.cg+b.cg,sg:a.sg+b.sg,cs:a.cs+b.cs}),Z());
  const bl=Z(),bc=Z(),b2cl=Z(),b2cs=Z(),cb=Z(),cc=Z();
@@ -922,7 +938,7 @@ function gstrCompHtml(){
  [["purchase",1],["purchasereturn",-1]].forEach(([k,sg])=>(DB[k]||[]).filter(x=>!m_||String(x.date).startsWith(m_)).forEach(x=>{const g=gstCalc(x);pa(g.pt.gstin?(k==="purchase"?pur:pcn):unr,g,sg)}));
  const rcm=unr,tvB=sum(rcm,pur,pcn),ntr=a=>({nt:1,n:0,tv:0,ig:a.ig,cg:a.cg,sg:a.sg,cs:0}),
  itc={ig:pur.ig+pcn.ig,cg:pur.cg+pcn.cg,sg:pur.sg+pcn.sg},
- OK=m_||"all",OP=Object.assign({ig:0,cg:0,sg:0,cs:0},(DB.itcOpen||{})[OK]||{}),
+ OK=m_||"all",IM=m_?itcMonth(m_):null,OP=IM?IM.op:Object.assign({ig:0,cg:0,sg:0,cs:0},(DB.itcOpen||{})[OK]||{}),
  pool={ig:OP.ig+itc.ig,cg:OP.cg+itc.cg,sg:OP.sg+itc.sg,cs:OP.cs},
  U=(()=>{const lb={ig:tot.ig,cg:tot.cg,sg:tot.sg},cr={ig:pool.ig,cg:pool.cg,sg:pool.sg},u={ig:{ig:0,cg:0,sg:0},cg:{ig:0,cg:0,sg:0},sg:{ig:0,cg:0,sg:0}};
   const use=(c,h)=>{const x=Math.max(0,Math.min(cr[c],lb[h]));cr[c]-=x;lb[h]-=x;u[c][h]+=x};
@@ -932,8 +948,8 @@ function gstrCompHtml(){
  ntr2=a=>Object.assign({nt:1,n:0,tv:0,cs:0},a),
  clo=ntr2({ig:-U.cr.ig,cg:-U.cr.cg,sg:-U.cr.sg,cs:-pool.cs}),
  bal={ig:U.lb.ig+rcm.ig,cg:U.lb.cg+rcm.cg,sg:U.lb.sg+rcm.sg},
- opIn=h=>`<td style="padding:9px 10px;text-align:right"><input type="number" step="0.01" style="width:110px;text-align:right" value="${OP[h]||""}" placeholder="0.00" onchange="itcOpenSet('${OK}','${h}',this.value)"></td>`,
- opRow=`<tr style="background:#fff3d1;color:#1a4f8b"><td style="padding:9px 10px;padding-left:22px">Opening Balance (ITC b/f) — enter here</td><td></td><td></td>${opIn("ig")}${opIn("cg")}${opIn("sg")}${opIn("cs")}</tr>`,
+ opIn=h=>`<td style="padding:9px 10px;text-align:right"><input type="number" step="0.01" value="${OP[h]||""}" placeholder="0.00" title="${IM&&!IM.man[h]?"Auto: pichhle mahine ka closing":"Manual entry"}" style="width:110px;text-align:right;${IM&&!IM.man[h]?"background:#e8f5e9":""}" onchange="itcOpenSet('${OK}','${h}',this.value)"></td>`,
+ opRow=`<tr style="background:#fff3d1;color:#1a4f8b"><td style="padding:9px 10px;padding-left:22px">Opening Balance (ITC b/f) — ${IM&&IM.hasPrev?`auto from ${esc(itcPrev(m_))} closing`:"enter here"}${IM&&IM.hasPrev&&Object.values(IM.man).some(Boolean)?` <button class="g" style="padding:2px 8px;font-size:11px" onclick="itcOpenAuto('${OK}')">↺ Auto</button>`:""}</td><td></td><td></td>${opIn("ig")}${opIn("cg")}${opIn("sg")}${opIn("cs")}</tr>`,
  cash={ig:Math.max(0,bal.ig),cg:Math.max(0,bal.cg),sg:Math.max(0,bal.sg)};
  const purchasePart=
  R("Inward Supplies Liable to Reverse Charge",rcm,"h")+R("Registered Suppliers",E,"c")+R("Unregistered Suppliers",unr,"c")+R("Inward Supplies from ISD",E,"c")+R("B2B Purchases- All other ITC",pur,"c")+R("Effect of Credit/Debit Notes (recorded purchase returns)",pcn,"p")+R("Nil rated, Exempted & Non GST Inward Supplies",E,"p")+R("Total Taxable Value of Inward Supplies (B)",tvB,"t")+
