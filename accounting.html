@@ -1040,7 +1040,7 @@ const PORT={einv:{live:"https://einvoice1.gst.gov.in/",sand:"https://einv-apisan
 const adr=(a,b)=>{let x=String(a||"").replace(/\s+/g," ").trim(),y=String(b||"").replace(/\s+/g," ").trim();if(!x){x=y;y=""}if(x.length>100){const k=x.lastIndexOf(" ",100),n=k>40?k:100;y=(x.slice(n).trim()+" "+y).trim();x=x.slice(0,n).trim()}y=y.slice(0,100);return {a1:x,a2:y.length>=3?y:undefined}};
 function edocBuild(kind){
  const x=DB.sale.find(s=>s.id===RS.es)||DB.sale[0];if(!x)return null;
- const g=gstCalc(x),sg=RS.sbx?sbxFor(g.c):"",sb=RS.sbx?(apiCfg().sbuyer||""):"";
+ const g=gstCalc(x),sg=RS.sbx?sbxFor(g.c):"",sb=RS.sbx?sbxBuyerFor(g.pt,sg):"";
  const c=sg?{...g.c,gstin:sg}:g.c,pt=sb?{...g.pt,gstin:sb,stcode:sb.slice(0,2)}:g.pt,no=docNo("sale",x),iss=[],need=(v,m)=>{if(!v)iss.push(m)};
  const pos=sb?sb.slice(0,2):(g.pos||stc(pt)),intra=!!pos&&pos===stc(c),sp=v=>({cg:intra?v/2:0,sg:intra?v/2:0,ig:intra?0:v});
  const SA=adr(c.address,c.address2),BA=adr(pt.addr,pt.addr2);const VH=String(RS.ew.veh||pt.vehicle||"").replace(/[\s-]/g,"").toUpperCase();need(SA.a1,"Company Address 1 (Company Master)");need(BA.a1,"Party Address 1 (Party Master)");need(c.gstin,"Company GSTIN (Company Master)");need(c.pin,"Company Pin Code");need(stc(c),"Company State Code");
@@ -1188,7 +1188,7 @@ function apiPanel(kind,live){
  <b>⚡ Webtel API (${live?"Live":"Sandbox"})</b>
  ${kind==="einv"?apiOpEinv(live,L,a):kind==="ewb"&&live?`<div style="font-weight:700;font-size:13px;margin:12px 0 8px;color:#24324b">Operation</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px">${L.map(z=>`<button type="button" onclick="RS.api.act='${z[0]}';render()" style="min-height:58px;display:flex;align-items:center;justify-content:flex-start;gap:9px;text-align:left;padding:10px 12px;border:1px solid ${z[0]===a.act?'#315cff':'#d9e0ec'};border-radius:10px;background:${z[0]===a.act?'#f3f6ff':'#fff'};color:${z[0]===a.act?'#1745d1':'#42516b'};font-weight:700;cursor:pointer">${({gen:'🚚',genirn:'♧',veh:'↻',prta:'▤',prtb:'▤',can:'⊘',rej:'⊘',con:'▣',get:'⇩',tr:'↻',ext:'↻'})[z[0]]||'•'} <span>${({gen:'Generate E-Way Bill',genirn:'Generate by IRN',veh:'Update Vehicle',prta:'Summary Print (Live)',prtb:'Detail Print (Live)',can:'Cancel E-Way Bill',rej:'Reject E-Way Bill',con:'Consolidated E-Way Bill',get:'Get E-Way Bill Detail',tr:'Update Transporter',ext:'Extend Validity'})[z[0]]||z[1]}</span></button>`).join('')}</div>`:`<label>Action</label><select onchange="RS.api.act=this.value;render()">${L.map(z=>`<option value="${z[0]}" ${z[0]===a.act?"selected":""}>${z[1]}</option>`).join("")}</select>`}
  <div style="font-size:12px;color:#6b7690;margin-top:10px">POST → ${esc(urlOf(kind+e,act))}</div>
- <div style="font-size:12px;color:#6b7690;margin-top:8px">Credentials: ${credInfo(kind,e)} (change it in Other → Webtel API Settings)${live?"":`<br>Sandbox seller GSTIN: <b>${esc(sbxFor(comp())||"State Code missing")}</b>${apiCfg().sbuyer?" • Test buyer GSTIN: <b>"+esc(apiCfg().sbuyer)+"</b>":""}`}</div>
+ <div style="font-size:12px;color:#6b7690;margin-top:8px">Credentials: ${credInfo(kind,e)} (change it in Other → Webtel API Settings)${live?"":`<br>Sandbox seller GSTIN: <b>${esc(sbxFor(comp())||"State Code missing")}</b>${(()=>{try{const sx=DB.sale.find(z=>z.id===RS.es);if(!sx)return"";const gg=gstCalc(sx),tb=sbxBuyerFor(gg.pt,sbxFor(gg.c));return tb?" • Test buyer GSTIN: <b>"+esc(tb)+"</b>"+(apiCfg().sbuyer?"":" (auto)"):""}catch(e){return""}})()}`}</div>
  <label>IRN (filled in automatically after generating)</label><input value="${esc(RS.irn)}" onchange="RS.irn=this.value;render()">
  ${kind==="ewb"?`<label>E-Way Bill No. (saved on this bill; used in Print / Get / Cancel etc.)</label><input value="${esc(edocEwbNo(DB.sale.find(z=>z.id===RS.es)))}" onchange="ewbNoSet(this.value)">`:""}
  <label>Request body (JSON, editable)</label><textarea rows="10" style="font-family:monospace;font-size:12px" oninput="RS.api.body=this.value">${esc(a.body)}</textarea>
@@ -1757,6 +1757,7 @@ function apiFillSbx(){
  const S=apiCfg();S.sand=JSON.stringify(sbxCred("einv",g),null,2);S.sandw=JSON.stringify(sbxCred("ewb",g),null,2);S.mode="body";
  save();render();
 }
+function sbxBuyerFor(pt,sg){const m=apiCfg().sbuyer;if(m)return m;const b=sbxFor(pt);return b&&b!==sg?b:(SBX_G.find(z=>z!==sg)||"")}
 function apiSetBuyer(v){apiCfg().sbuyer=v.trim().toUpperCase();save();render()}
 R.apiset={t:"Webtel API Settings",f(){
  const c=comp(),S=gstSeed();
@@ -1779,7 +1780,7 @@ R.apiset={t:"Webtel API Settings",f(){
  <div style="margin:0 0 14px;padding:12px 14px;background:#eef3ff;border-radius:8px;font-size:13px;line-height:1.7"><b>Sandbox helper</b><br>${g?`Suggested Sandbox GSTIN for this company's State Code: <b>${g}</b>.`:`Enter the State Code (for example 07 for Delhi) in Company Master to identify the Sandbox GSTIN.`}<br><button style="margin-top:8px" onclick="apiFillSbx()" ${g?"":"disabled"}>Fill Sandbox credentials</button></div>
  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px">${sandbox}${live}${gstc}</div>
  <div style="margin-top:14px"><label>How to send the credentials</label><select style="max-width:300px" onchange="apiSetMode(this.value)"><option value="body" ${S.mode!=="headers"?"selected":""}>In the request body (top level)</option><option value="headers" ${S.mode==="headers"?"selected":""}>In the HTTP headers</option></select></div>
- <label>Test Buyer GSTIN for Sandbox (optional)</label><input style="max-width:300px" value="${esc(S.sbuyer||"")}" placeholder="A Sandbox registered buyer GSTIN" onchange="apiSetBuyer(this.value)">
+ <label>Test Buyer GSTIN for Sandbox (optional - blank = automatic)</label><input style="max-width:300px" value="${esc(S.sbuyer||"")}" placeholder="A Sandbox registered buyer GSTIN" onchange="apiSetBuyer(this.value)">
  <div style="font-size:12px;color:#b26a00;margin-top:14px;line-height:1.7">Credentials are saved in this browser's accounting data under the selected company. Passwords are shown on screen. Keep the browser/device secure; credentials are stored locally and are not encrypted by this page.</div></div>`
 }};
 function urlSet(ke,key,v){
