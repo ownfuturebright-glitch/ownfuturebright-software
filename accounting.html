@@ -400,10 +400,37 @@ function dashGo(i){
 function itemOf(id){RS.item=id;RS.back=null;if(RS.rf)delete RS.rf.itemledger;cur="itemledger";render()}
 function ledgerOf(id){RS.party=id;RS.from="";RS.to="";if(RS.rf)delete RS.rf.ledger;cur="ledger";render()}
 function liveIrnLocked(k,id){const x=(DB[k]||[]).find(z=>z.id===id);return k==="sale"&&!!(x&&x.irn&&x.irnEnvironment!=="sand")}
-const act=(k,id)=>liveIrnLocked(k,id)?`<button class="e" style="padding:3px 9px" onclick="regEdit('${k}','${id}')" title="Open invoice for review; saving is disabled">Edit</button> <button disabled title="Live E-Invoice generated: deletion is locked" style="padding:3px 9px;opacity:.45;cursor:not-allowed">Delete 🔒</button>`:`<button class="e" style="padding:3px 9px" onclick="regEdit('${k}','${id}')">Edit</button> <button class="d" style="padding:3px 9px" onclick="regDel('${k}','${id}')">Delete</button>`;
+const act0=(k,id)=>liveIrnLocked(k,id)?`<button class="e" style="padding:3px 9px" onclick="regEdit('${k}','${id}')" title="Open invoice for review; saving is disabled">Edit</button> <button disabled title="Live E-Invoice generated: deletion is locked" style="padding:3px 9px;opacity:.45;cursor:not-allowed">Delete 🔒</button>`:`<button class="e" style="padding:3px 9px" onclick="regEdit('${k}','${id}')">Edit</button> <button class="d" style="padding:3px 9px" onclick="regDel('${k}','${id}')">Delete</button>`;
+const act=(k,id)=>{const x=(DB[k]||[]).find(z=>z.id===id)||{};
+ if(x.cancelled)return `<button class="e" style="padding:3px 9px" onclick="regRestore('${k}','${id}')" title="Bring this bill back (stock and ledger effect return)">Restore</button>`;
+ return act0(k,id)+(KC[k]?` <button style="padding:3px 9px;background:#fff3e0;border:1px solid #f0b36b;color:#9a5a00" onclick="regCancel('${k}','${id}')" title="Cancel this bill: stock and ledger are reversed, the number stays used">Cancel</button>`:"")};
+function regCancel(k,id){
+ const x=(DB[k]||[]).find(z=>z.id===id);if(!x||x.cancelled)return;
+ const label=(KC[k]?KC[k].no.replace(".",""):"Bill")+" "+(x.inv||docNo(k,x));
+ if(x.irn&&!x.irnCancelled){
+  if(!confirm(label+" has an e-invoice IRN"+(x.ewbNumber?" and an e-way bill":"")+".\n\nThe IRN can be cancelled on the portal only within 24 hours of generation, and the e-way bill must be cancelled first.\n\nHave you ALREADY cancelled them on the portal? Press OK only if yes."))return;
+  x.irnCancelled=true;if(x.ewbNumber)x.ewbCancelled=true;
+ }else if(x.ewbNumber&&!x.ewbCancelled){
+  if(!confirm(label+" has an e-way bill ("+x.ewbNumber+").\n\nHave you ALREADY cancelled the e-way bill on the portal? Press OK only if yes."))return;
+  x.ewbCancelled=true;
+ }
+ if(!confirm("Cancel "+label+"?\n\nStock and party ledger effect of this bill will be removed. The number stays used in the series and cannot be reused, so your next bill gets the next number."))return;
+ const reason=prompt("Reason for cancellation (optional):","");if(reason===null)return;
+ x.cx={items:x.items,amount:x.amount,taxable:x.taxable,postDisc:x.postDisc,round:x.round,at:Date.now(),reason:String(reason||"").trim()};
+ x.items=[];x.amount=0;if(x.taxable!==undefined)x.taxable=0;x.postDisc=0;x.round=0;x.cancelled=true;
+ save();toast(label+" cancelled");render();
+}
+function regRestore(k,id){
+ const x=(DB[k]||[]).find(z=>z.id===id);if(!x||!x.cancelled||!x.cx)return;
+ if(x.irn&&x.irnCancelled){alert("The IRN of this bill is cancelled, so it cannot be restored. Create a new bill with a new number.");return}
+ if(!confirm("Restore "+(x.inv||docNo(k,x))+"? Its stock and ledger effect will come back."))return;
+ const c=x.cx;if(c.items===undefined)delete x.items;else x.items=c.items;
+ ["amount","taxable","postDisc","round"].forEach(h=>{if(c[h]===undefined)delete x[h];else x[h]=c[h]});
+ delete x.cancelled;delete x.cx;save();toast("Bill restored");render();
+}
 function regEdit(k,id){if(KC[k])regOpen(k,id);else recOpen(k,id)}
 function regDel(k,id){if(liveIrnLocked(k,id)){alert("Live E-Invoice generated. Delete is disabled for this invoice.");return}if(!confirm("Are you sure you want to delete this entry?"))return;DB[k]=DB[k].filter(x=>x.id!==id);save();render()}
-function regOpen(k,id){RS.back=KC[cur]?null:cur;cur=k;RS.sf=null;openSale(id)}
+function regOpen(k,id){const x0=(DB[k]||[]).find(z=>z.id===id);if(x0&&x0.cancelled){alert("This bill is cancelled"+(x0.cx&&x0.cx.reason?" ("+x0.cx.reason+")":"")+". Use Restore if it was cancelled by mistake.");return}RS.back=KC[cur]?null:cur;cur=k;RS.sf=null;openSale(id)}
 function recOpen(k,id){RS.ret=cur;RS.newParty=null;RS.newItem=null;cur=k;render();openForm(id)}
 function go(k){cur=k;RS.sf=null;RS.vf=null;RS.back=null;render();openForm()}
 function renderTop(){
@@ -432,7 +459,7 @@ const jNext=()=>String((DB.journal||[]).reduce((mx,x)=>{const m=/^JV-(\d+)$/i.ex
 const LED={sale:"dr",salereturn:"cr",purchase:"cr",purchasereturn:"dr",payment:"dr",receipt:"cr"};
 const vno=x=>String(x.number||x.inv||x.voucherNo||"");
 function entries(pid){const e=[];
- for(const k in LED)DB[k].filter(x=>x.party===pid).forEach(x=>e.push({k,id:x.id,date:x.date,type:M[k].title,no:vno(x),remark:x.remark||"",dr:LED[k]==="dr"?(+x.amount||0)+((k==="payment"&&+x.tds)||0):0,cr:LED[k]==="cr"?(+x.amount||0)+((k==="receipt"&&+x.tds)||0):0}));
+ for(const k in LED)DB[k].filter(x=>x.party===pid&&!x.cancelled).forEach(x=>e.push({k,id:x.id,date:x.date,type:M[k].title,no:vno(x),remark:x.remark||"",dr:LED[k]==="dr"?(+x.amount||0)+((k==="payment"&&+x.tds)||0):0,cr:LED[k]==="cr"?(+x.amount||0)+((k==="receipt"&&+x.tds)||0):0}));
  DB.journal.forEach(x=>jLines(x).forEach(l=>{if(l.acc===pid&&(l.dr||l.cr))e.push({k:"journal",id:x.id,date:x.date,type:"Journal Voucher",no:vno(x),remark:x.remark||"",dr:l.dr,cr:l.cr})}));
  return e.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}
 const bal=p=>(+p.opening||0)+entries(p.id).reduce((a,x)=>a+x.dr-x.cr,0);
@@ -811,7 +838,7 @@ function uqcOf(u){const k=String(u==null?"":u).trim().toUpperCase().replace(/[.\
  const UQC={Pcs:"PCS",Kg:"KGS",Gm:"GMS",Ltr:"LTR",Box:"BOX",Mtr:"MTR",Dozen:"DOZ",Nos:"NOS"};
 const fd=d=>String(d||"").split("-").reverse().join("/");
 const comp=()=>{const v=visCos();return v.find(x=>x.id===RS.company)||v[0]||{}};
-const stc=x=>String(x.stcode||(x.gstin||"").slice(0,2)||"").trim();
+const stc=x=>{const g=String(x.gstin||"").trim().toUpperCase(),p=g.slice(0,2);if(g.length===15&&/^(0[1-9]|[12]\d|3[0-8]|9[79])$/.test(p))return p;const v=String(x.stcode||p||"").trim();return /^\d$/.test(v)?"0"+v:v};
 const docNo=(k,x)=>x.inv||(k==="sale"?"S":"SR")+String(DB[k].indexOf(x)+1).padStart(4,"0");
 const r2=v=>Math.round((+v||0)*100)/100;
 function dl(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
@@ -826,7 +853,7 @@ function gstCalc(x){
 const gm=()=>RS.gm===undefined?today().slice(0,7):RS.gm;
 function gstRows(mm){
  const m=mm===undefined?gm():mm,rows=[];
- [["sale"],["salereturn"]].forEach(([k])=>DB[k].filter(x=>!m||String(x.date).startsWith(m)).forEach(x=>{const g=gstCalc(x);const big=!g.intra&&g.tot>250000;rows.push({k,sec:k==="sale"?(g.pt.gstin?"B2B":(big?"B2CL":"B2CS")):(g.pt.gstin?"CDNR":(big?"CDNUR":"B2CS (Return)")),g,x,no:docNo(k,x)})}));
+ [["sale"],["salereturn"]].forEach(([k])=>DB[k].filter(x=>!x.cancelled&&(!m||String(x.date).startsWith(m))).forEach(x=>{const g=gstCalc(x);const big=!g.intra&&g.tot>250000;rows.push({k,sec:k==="sale"?(g.pt.gstin?"B2B":(big?"B2CL":"B2CS")):(g.pt.gstin?"CDNR":(big?"CDNUR":"B2CS (Return)")),g,x,no:docNo(k,x)})}));
  return rows.sort((a,b)=>a.x.date<b.x.date?-1:a.x.date>b.x.date?1:0);
 }
 function gstr1Csv(){
@@ -844,7 +871,7 @@ function gstr1Build(pv){
  const dt=d=>String(d).split("-").reverse().join("-"),p2=v=>String(v||cs||"").padStart(2,"0");
  const itms=(g,full)=>{const M={};g.lines.forEach(l=>{const a=M[l.r]=M[l.r]||{t:0,x:0};a.t+=l.t;a.x+=l.tx});
   return Object.keys(M).map((rt,i)=>{const a=M[rt],d={txval:r2(a.t),rt:+rt,iamt:g.intra?0:r2(a.x)};if(full){d.camt=g.intra?r2(a.x/2):0;d.samt=g.intra?r2(a.x/2):0}d.csamt=0;return {num:i+1,itm_det:d}})};
- const B2B={},B2CL={},B2CS={},CDNR={},CDNUR=[],HSN={},DI={inv:new Set(),cr:new Set()};const HE=[];let noHsn=0,noPos=0,badG=0;const badL=[];const Z=()=>({n:0,tv:0,cg:0,sg:0,ig:0,tot:0}),TS=Z(),TR=Z(),TH=Z();
+ const B2B={},B2CL={},B2CS={},CDNR={},CDNUR=[],HSN={},DI={inv:new Set(),cr:new Set()},DC={inv:new Set(),cr:new Set()};[["sale",DC.inv],["salereturn",DC.cr]].forEach(([k,st])=>DB[k].forEach(x=>{if(x.cancelled&&(!m||String(x.date).startsWith(m)))st.add(docNo(k,x))}));const HE=[];let noHsn=0,noPos=0,badG=0;const badL=[];const Z=()=>({n:0,tv:0,cg:0,sg:0,ig:0,tot:0}),TS=Z(),TR=Z(),TH=Z();
  rows.forEach(({k,g,x,no})=>{
   const cr=k==="salereturn",gst=String(g.pt.gstin||"").toUpperCase().replace(/\s/g,""),reg=gst.length>0,big=!g.intra&&g.tot>250000,pos=p2(g.pos),sg=cr?-1:1;
   if(!g.pos)noPos++;if(reg&&gst.length!==15){badG++;badL.push(no+" ["+(g.pt.name||"-")+"] GSTIN: "+(gst||"-")+" ("+gst.length+" char)")}
@@ -859,13 +886,13 @@ function gstr1Build(pv){
    const key=(reg?"B":"C")+"|"+h+"|"+rr+"|"+u,a=HSN[key]=HSN[key]||{t:reg?"B2B":"B2C",hsn_sc:h,desc:(nameRule(it.name||l.name)||{}).desc||String(it.name||l.name||"").slice(0,30),uqc:u,qty:0,rt:rr,txval:0,val:0,iamt:0,camt:0,samt:0,csamt:0};
    {const pd=+x.postDisc||0,bs=g.tv+g.tax,f=bs?1-pd/bs:1,v=(l.t+l.tx)*f;a.txval+=sg*l.t;if(u!=="NA")a.qty+=sg*(+l.qty||0);a.val+=sg*v;TH.tv+=sg*l.t;TH.tot+=sg*v;if(g.intra){a.camt+=sg*l.tx/2;a.samt+=sg*l.tx/2;TH.cg+=sg*l.tx/2;TH.sg+=sg*l.tx/2}else{a.iamt+=sg*l.tx;TH.ig+=sg*l.tx}}});
  });
- const rng=set=>{const SK={};[...set].forEach(n=>{const s=String(n),tk=s.match(/\d+/g)||[],sk=s.replace(/\d+/g,"#");(SK[sk]=SK[sk]||[]).push({n:s,tk:tk.map(Number),raw:tk})});
-  const out=[];Object.values(SK).forEach(g=>{const nt=g[0].tk.length;if(!nt){g.forEach(x=>out.push({from:x.n,to:x.n,totnum:1,cancel:0,net_issue:1}));return}
+ const rng=(set,cs)=>{cs=cs||new Set();const SK={};[...set,...[...cs].filter(n=>!set.has(n))].forEach(n=>{const s=String(n),tk=s.match(/\d+/g)||[],sk=s.replace(/\d+/g,"#");(SK[sk]=SK[sk]||[]).push({n:s,tk:tk.map(Number),raw:tk,c:!set.has(n)})});
+  const out=[];Object.values(SK).forEach(g=>{const nt=g[0].tk.length;if(!nt){g.forEach(x=>out.push({from:x.n,to:x.n,totnum:1,cancel:x.c?1:0,net_issue:x.c?0:1}));return}
    let k=0,best=-1;for(let i=0;i<nt;i++){const d=new Set(g.map(x=>x.tk[i])).size;if(d>best){best=d;k=i}}
    const S={};g.forEach(x=>{const key=x.raw.filter((_,i)=>i!==k).join("|");(S[key]=S[key]||[]).push(x)});
-   Object.values(S).forEach(a=>{a.sort((x,y)=>x.tk[k]-y.tk[k]);const f=a[0],l=a[a.length-1],tot=l.tk[k]-f.tk[k]+1;out.push({from:f.n,to:l.n,totnum:tot,cancel:Math.max(0,tot-a.length),net_issue:a.length})})});
+   Object.values(S).forEach(a=>{a.sort((x,y)=>x.tk[k]-y.tk[k]);const f=a[0],l=a[a.length-1],tot=l.tk[k]-f.tk[k]+1,iss=a.filter(z=>!z.c).length;out.push({from:f.n,to:l.n,totnum:tot,cancel:Math.max(0,tot-iss),net_issue:iss})})});
   return out};
- const di=[];[[1,"Invoices for outward supply",DI.inv],[5,"Credit Note",DI.cr]].forEach(([n,t,set])=>{const d=rng(set);if(d.length)di.push({doc_num:n,doc_typ:t,docs:d.map((z,i)=>({num:i+1,...z}))})});
+ const di=[];[[1,"Invoices for outward supply",DI.inv,DC.inv],[5,"Credit Note",DI.cr,DC.cr]].forEach(([n,t,set,cs])=>{const d=rng(set,cs);if(d.length)di.push({doc_num:n,doc_typ:t,docs:d.map((z,i)=>({num:i+1,...z}))})});
  const cancelled=di.reduce((a,t)=>a+t.docs.reduce((b,z)=>b+z.cancel,0),0);
  const longNo=[...DI.inv,...DI.cr].filter(n=>String(n).length>16).length;
  if(noHsn)W.push(noHsn+" item line(s) have no HSN code (fill HSN in Item Master or on the bill).");
@@ -1020,6 +1047,9 @@ function edocBuild(kind){
  if(kind==="einv")need(pt.gstin,"Party GSTIN (required for e-invoice B2B)");
  need(pt.pin,"Party Pin Code");need(stc(pt),"Party State Code");
  const pin=v=>+String(v||"").replace(/\D/g,"")||0;
+ {const bs=stc(g.pt),tn=intra?"CGST + SGST":"IGST";
+  if(!sb){if(pos&&bs&&pos!==bs)iss.push("Place of Supply ("+(stName(pos)||pos)+", "+pos+") does not match the buyer's GSTIN state ("+(stName(bs)||bs)+", "+bs+"), so this bill is calculated as "+tn+". Open the sale bill, set Place of Supply to "+(stName(bs)||bs)+", save it and try again.")}
+  else if(intra!==g.intra)iss.push("Note: the Sandbox Test Buyer GSTIN is from "+(stName(pos)||pos)+", so this sandbox e-invoice uses "+tn+" while the real bill uses "+(g.intra?"CGST + SGST":"IGST")+". Use a sandbox buyer GSTIN of the same state as the party to test it correctly.")}
  const IL=g.lines.map((l,i)=>{const it=DB.item.find(z=>z.id===l.item)||{},hsn=l.hsn||it.hsn||"";
   need(hsn,"HSN Code for item "+(i+1)+" ("+(it.name||"-")+")");
   return {it,hsn,l,q:+l.qty||0,rate:+l.rate||0,u:UQC[l.unit||it.unit]||"OTH",s:sp(l.tx)}});
@@ -1077,7 +1107,7 @@ function edocPage0(kind,live){
  const E=RS.ew,inp=(k,l,w)=>`<div style="min-width:${w||140}px"><label>${l}</label><input value="${esc(E[k])}" onchange="RS.ew.${k}=this.value;render()"></div>`;
  const bills=`<div style="margin:0 14px 14px;padding:14px;border:1px solid #d8def0;border-radius:10px;background:#fff">
  <b style="font-size:16px">${kind==="einv"?"Select Sale Bill for E-Invoice":"Select Sale Bill for E-Way Bill"}</b>
- <div style="overflow:auto;margin-top:10px"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:650px"><thead><tr style="background:#f1f4fb;text-align:left"><th style="padding:9px">Bill No.</th><th>Date</th><th>Party</th><th style="text-align:right">Amount</th><th>Status</th><th>Action</th></tr></thead><tbody>${DB.sale.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(s=>`<tr style="border-top:1px solid #e5e9f2;${s.id===RS.es?"background:#eef3ff":""}"><td style="padding:9px">${esc(docNo("sale",s))}</td><td>${esc(s.date||"")}</td><td>${esc(lookup("party",s.party))}</td><td style="text-align:right">₹${n2(s.amount)}</td><td>${kind==="einv"?(s.irn?"<span style='color:#14803c'>IRN saved</span>":"Pending"):(edocEwbNo(s)?"<span style='color:#14803c'>EWB "+esc(edocEwbNo(s))+" saved</span>":"Pending")}</td><td><button class="${s.id===RS.es?"g":"e"}" onclick="RS.es='${s.id}';RS.api.act='${kind==="einv"?"gen2":"gen"}';render()">${s.id===RS.es?"Selected":"Select"}</button> ${kind==="ewb"&&ewbLocked(s,live)?`<button disabled style="opacity:.6;cursor:not-allowed" title="E-Way Bill already generated and saved">\u2714 Generated</button>`:`<button onclick="edocBill('${kind}',${live?1:0},'${s.id}')">Generate ${kind==="einv"?"E-Invoice":"E-Way Bill"}</button>`}</td></tr>`).join("")}</tbody></table></div></div>`;
+ <div style="overflow:auto;margin-top:10px"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:650px"><thead><tr style="background:#f1f4fb;text-align:left"><th style="padding:9px">Bill No.</th><th>Date</th><th>Party</th><th style="text-align:right">Amount</th><th>Status</th><th>Action</th></tr></thead><tbody>${DB.sale.filter(z=>!z.cancelled).sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(s=>`<tr style="border-top:1px solid #e5e9f2;${s.id===RS.es?"background:#eef3ff":""}"><td style="padding:9px">${esc(docNo("sale",s))}</td><td>${esc(s.date||"")}</td><td>${esc(lookup("party",s.party))}</td><td style="text-align:right">₹${n2(s.amount)}</td><td>${kind==="einv"?(s.irn?"<span style='color:#14803c'>IRN saved</span>":"Pending"):(edocEwbNo(s)?"<span style='color:#14803c'>EWB "+esc(edocEwbNo(s))+" saved</span>":"Pending")}</td><td><button class="${s.id===RS.es?"g":"e"}" onclick="RS.es='${s.id}';RS.api.act='${kind==="einv"?"gen2":"gen"}';render()">${s.id===RS.es?"Selected":"Select"}</button> ${kind==="ewb"&&ewbLocked(s,live)?`<button disabled style="opacity:.6;cursor:not-allowed" title="E-Way Bill already generated and saved">\u2714 Generated</button>`:`<button onclick="edocBill('${kind}',${live?1:0},'${s.id}')">Generate ${kind==="einv"?"E-Invoice":"E-Way Bill"}</button>`}</td></tr>`).join("")}</tbody></table></div></div>`;
  const ewbToggle=kind==="einv"?`<div style="margin:0 14px 12px;padding:12px 14px;border:1px solid #c9d3f5;border-radius:9px;background:#f5f8ff"><label style="display:flex;align-items:center;gap:9px;font-weight:700;cursor:pointer"><input type="checkbox" ${E.einvEwb?"checked":""} onchange="RS.ew.einvEwb=this.checked;render()" style="width:17px;height:17px"> E-Invoice के साथ E-Way Bill भी बनाना है?</label><div style="font-size:12px;color:#65708a;margin:5px 0 0 26px">Tick करने पर E-Invoice JSON में EwbDtls भी शामिल होगा। Untick करने पर केवल E-Invoice details भेजी जाएँगी।</div>${E.einvEwb?`<div class="ctl" style="padding:10px 0 0">${inp("dist","E-Way Bill Distance (km)",130)}${inp("veh","Vehicle No.",140)}${inp("tname","Transporter Name",160)}${inp("tid","Transporter ID (GSTIN)",170)}${inp("transDocNo","Transport Document No.",160)}${inp("transDocDt","Transport Document Date",150)}<div style="min-width:140px"><label>Transport Mode</label><select onchange="RS.ew.transMode=this.value;render()"><option value="1" ${E.transMode==="1"?"selected":""}>1 - Road</option><option value="2" ${E.transMode==="2"?"selected":""}>2 - Rail</option><option value="3" ${E.transMode==="3"?"selected":""}>3 - Air</option><option value="4" ${E.transMode==="4"?"selected":""}>4 - Ship</option></select></div><div style="min-width:120px"><label>Vehicle Type</label><select onchange="RS.ew.vehType=this.value;render()"><option value="R" ${E.vehType==="R"?"selected":""}>Regular</option><option value="O" ${E.vehType==="O"?"selected":""}>Over Dimensional Cargo</option></select></div></div>`:""}</div>`:"";
  const ctl=`<div class="ctl"><div style="min-width:260px"><label>Selected Sale Entry</label><input readonly value="${esc(docNo("sale",x0))} • ${esc(lookup("party",x0.party))} • ₹${n2(x0.amount)}"></div>${kind==="ewb"?inp("dist","Distance (km)",100)+inp("veh","Vehicle No")+inp("tname","Transporter Name")+inp("tid","Transporter ID (GSTIN)",170):""}</div>`;
  const r=edocBuild(kind),url=PORT[kind][live?"live":"sand"],nm=kind==="einv"?"E-Invoice":"E-Way Bill";
@@ -1846,6 +1876,7 @@ function sfUpd(){
  S("t_rd",(m.round>=0?"+":"−")+R0(Math.abs(m.round)));S("t_gt",R0(m.grand));
 }
 function sfSet(k,v,live){RS.sf[k]=v;if(k==="no"){const e=$("sf_full");if(e)e.value=sfFull()}}
+function sfPosWarn(f){const g=String(f.gstin||"").trim().toUpperCase(),p=g.length===15?g.slice(0,2):"";if(p&&f.pos&&p!==f.pos&&stName(p))return `<div style="font-size:11.5px;color:#b45309;margin-top:4px">⚠ GSTIN state is ${esc(stName(p))} (${p}) but Place of Supply is ${esc(stName(f.pos)||f.pos)}. <a class="lnk" style="cursor:pointer" onclick="sfSet('pos','${p}');render()">Set to ${esc(stName(p))}</a></div>`;return ""}
 function sfParty(id){const f=RS.sf,pt=DB.party.find(p=>p.id===id)||{};f.party=id;f.gstin=pt.gstin||"";f.pos=stc(pt)||f.pos||stc(comp());render()}
 function sfRow(i,k,v){RS.sf.items[i][k]=v;sfUpd()}
 function sfPick(i,name,io){
@@ -2078,6 +2109,7 @@ function saleSave(){
  const yr=+f.date.slice(0,4);if(yr<2000||yr>2100){alert("Please check the date: year "+yr+" looks wrong.");return}
  if(!f.party){alert("Please select a party");return}
  const invNo=sfFull().trim(),dup=DB[cur].find(x=>x.id!==f.id&&x.inv===invNo&&(KC[cur].own||x.party===f.party));
+ if(dup&&dup.cancelled){alert(KC[cur].no+" "+invNo+" belongs to a cancelled bill and cannot be reused. Please use the next number.");return}
  if(dup){
   if(confirm(KC[cur].no+" "+invNo+" already exists (Date "+fd(dup.date)+", "+lookup("party",dup.party)+", ₹"+n2(dup.amount||0)+").\n\nOpen the existing entry?")){periodSync(dup.date);openSale(dup.id)}
   return}
@@ -3769,7 +3801,7 @@ function renderSale(){
  const R0=v=>"₹"+n2(v);
  $("list").innerHTML=billCard()+`<div class="sc"><div class="hd2"><div class="hico">🧾</div><div style="flex:1"><b style="font-size:17px">${K.head}</b><div style="font-size:11px;color:#6b7690;margin-top:2px">${esc(c.name||"No company selected")} • GSTIN: ${esc(c.gstin||"-")}</div></div><span class="bdg ${m.intra?"a":"w"}">${m.intra?"INTRA-STATE":"INTER-STATE"}</span></div>
  <div class="sb g4" style="border-top:1px solid #eceff5"><div><label>${K.no} *</label><input value="${esc(f.no)}" oninput="sfSet('no',this.value)"></div><div><label>Date *</label><input type="date" value="${esc(f.date)}" onchange="sfSet('date',this.value)"></div><div><label>Full Number Preview</label><input class="ro" id="sf_full" readonly value="${esc(sfFull())}"></div><div><label>${K.type}</label><input class="ro" readonly value="${m.intra?K.local:K.inter}"></div></div></div>
- <div class="sc"><div class="sh">Party Details</div><div class="sb g4"><div><div style="display:flex;justify-content:space-between;align-items:baseline"><label>${K.pl} *</label><a class="lnk" onclick="sfNewParty()">+ Add New ${K.pl.replace(" Name","")}</a></div><select onchange="sfParty(this.value)"><option value="">Select ${K.pl.replace(" Name","").toLowerCase()}</option>${DB.party.filter(K.f).map(p=>`<option value="${p.id}" ${p.id===f.party?"selected":""}>${esc(p.name)}</option>`).join("")}</select></div><div><label>GSTIN</label><input value="${esc(f.gstin)}" oninput="sfSet('gstin',this.value.toUpperCase())"></div><div><label>${K.pos}</label><select onchange="sfSet('pos',this.value);render()">${f.pos&&!stName(f.pos)?`<option value="${esc(f.pos)}" selected>${esc(f.pos)}</option>`:""}${STATES.map(z=>`<option value="${z[0]}" ${z[0]===f.pos?"selected":""}>${z[1]}</option>`).join("")}</select></div><div><label>Tax Type</label><input class="ro" readonly value="${m.intra?"CGST + SGST":"IGST"}"></div></div></div>
+ <div class="sc"><div class="sh">Party Details</div><div class="sb g4"><div><div style="display:flex;justify-content:space-between;align-items:baseline"><label>${K.pl} *</label><a class="lnk" onclick="sfNewParty()">+ Add New ${K.pl.replace(" Name","")}</a></div><select onchange="sfParty(this.value)"><option value="">Select ${K.pl.replace(" Name","").toLowerCase()}</option>${DB.party.filter(K.f).map(p=>`<option value="${p.id}" ${p.id===f.party?"selected":""}>${esc(p.name)}</option>`).join("")}</select></div><div><label>GSTIN</label><input value="${esc(f.gstin)}" oninput="sfSet('gstin',this.value.toUpperCase())"></div><div><label>${K.pos}</label><select onchange="sfSet('pos',this.value);render()">${f.pos&&!stName(f.pos)?`<option value="${esc(f.pos)}" selected>${esc(f.pos)}</option>`:""}${STATES.map(z=>`<option value="${z[0]}" ${z[0]===f.pos?"selected":""}>${z[1]}</option>`).join("")}</select></div><div><label>Tax Type</label><input class="ro" readonly value="${m.intra?"CGST + SGST":"IGST"}">${sfPosWarn(f)}</div></div></div>
  <div class="sc"><div class="sh" style="display:flex;justify-content:space-between;align-items:center"><span>Item Details</span><a class="lnk" onclick="sfNewItem()">+ Add New Item</a></div><div style="overflow-x:auto"><table class="it"><tr><th>#</th><th>ITEM</th><th>HSN</th><th>UNIT</th><th>QTY</th><th>RATE</th><th>DISC %</th><th>TAXABLE</th><th>GST %</th>${m.intra?"<th>CGST</th><th>SGST</th>":"<th>IGST</th>"}<th>TOTAL</th><th></th></tr>${f.items.map((l,i)=>sfRowHtml(l,i,m)).join("")}</table></div><div class="sb"><a class="lnk" onclick="sfAdd()">+ Add another item</a></div></div>
  <datalist id="dl_items">${DB.item.map(i=>`<option value="${esc(i.name)}"></option>`).join("")}</datalist>
  <div class="sbot"><div class="sc" style="margin:0"><div class="sb"><label>Narration / Remarks</label><textarea rows="4" placeholder="Optional invoice narration..." oninput="sfSet('remark',this.value)">${esc(f.remark)}</textarea><div class="btns" style="justify-content:flex-start;margin-top:22px"><button class="ol" onclick="sfClear()">Clear</button><button class="ol" onclick="salePrintForm()">🖨 Print / Export</button>${(cur==="sale"&&f.id&&liveIrnLocked("sale",f.id))?`<button class="isave" disabled title="Live IRN generated: saving is disabled" style="opacity:.45;cursor:not-allowed">🔒 Save Disabled</button>`:`<button class="isave" onclick="saleSave()">${SAVEICO} Save Invoice (F2)</button>`}</div></div></div>
@@ -3783,7 +3815,7 @@ function renderSale(){
  all.sort(byDate);
  const l=all.filter(r=>rfPass(rk,r));let tv=0,tx=0,tt=0;
  const rows=l.map((r,i)=>{tv+=r.g.tv;tx+=r.g.tax;tt+=r.t;const x=r.x;
-  return [i+1,fd(x.date),`<a class="lnk" style="font-size:13px" onclick="regOpen('${k}','${x.id}')" title="Open this entry">${esc(r.no)}</a>`,esc(r.party),esc(lineSum(x)),n2(r.g.tv),n2(r.g.tax),n2(r.t),esc(x.remark||""),act(k,x.id)]});
+  return [i+1,fd(x.date),`<a class="lnk" style="font-size:13px" onclick="regOpen('${k}','${x.id}')" title="Open this entry">${esc(r.no)}</a>${x.cancelled?' <span style="background:#fde8e8;color:#b42318;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px">CANCELLED</span>':""}`,esc(r.party),esc(lineSum(x)),n2(r.g.tv),n2(r.g.tax),n2(r.t),esc(x.remark||""),act(k,x.id)]});
  return rfBar(rk,{period:1,oneDate:1,noCr:1,drL:"Total Amount",textL:"Party / Items / Narration",noL:KC[k].no.replace(".","")})+tbl(["#","Date",KC[k].no.replace(".",""),KC[k].pl.replace(" Name",""),"Items","Taxable","GST","Total","Narration","Action"],rows,`Entries: ${l.length}${l.length!==all.length?" of "+all.length:""} &nbsp; Taxable: ₹ ${n2(tv)} &nbsp; GST: ₹ ${n2(tx)} &nbsp; Total: ₹ ${n2(tt)}`)}});
 
 let cur="dashboard",editId=null;
