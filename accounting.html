@@ -1154,7 +1154,7 @@ function ewbNoSet(v){const x=DB.sale.find(z=>z.id===RS.es);if(!x)return;x.ewbNum
 function apiTpl(kind,act){
  const sx=DB.sale.find(z=>z.id===RS.es)||{},dm=String(sx.date||"").match(/^(\d{4})-(\d{2})-/),en=edocEwbNo(sx),pb={GSTIN:sx.ewbGstin||(comp().gstin||""),ewbNo:en,Year:String(dm?+dm[1]:new Date().getFullYear()),Month:String(dm?+dm[2]:new Date().getMonth()+1)};
  const ewbIrn={Irn:RS.irn||"",TransId:"",TransMode:"1",TransDocNo:"",TransDocDt:"",VehNo:"",Distance:0,VehType:"R",TransName:""};
- const T={einv:{can:{Irn:RS.irn||"",CnlRsn:"1",CnlRem:"Data entry mistake"},prt:{Irn:RS.irn||""},ewbirn:ewbIrn},
+ const T={einv:{can:{Push_Data_List:{Data:[{Irn:RS.irn||"",GSTIN:sx.irnGstin||pb.GSTIN,CnlRsn:"1",CnlRem:"Data entry mistake"}]}},prt:{Irn:RS.irn||""},ewbirn:ewbIrn},
   ewb:{genirn:ewbIrn,prt:pb,prtd:pb,prta:pb,prtb:pb,veh:{ewbNo:en,vehicleNo:"",fromPlace:"",fromState:0,reasonCode:"1",reasonRem:"",transDocNo:"",transDocDate:"",transMode:"1",vehicleType:"R"},
    can:{Push_Data_List:[{GSTIN:pb.GSTIN,EWBNumber:en?Number(en):"",CancelReasonCode:"2",CancelRemark:"Data entry mistake"}],Year:+pb.Year,Month:+pb.Month},rej:{ewbNo:en},
    con:{fromPlace:"",fromState:0,vehicleNo:"",transMode:"1",transDocNo:"",transDocDate:"",tripSheetEwbBills:[{ewbNo:en}]},
@@ -1165,7 +1165,7 @@ function apiTpl(kind,act){
 }
 function fany(o,k){if(o&&typeof o==="object"){if(k in o&&o[k]!==null&&typeof o[k]!=="object")return o[k];for(const v of Object.values(o)){const r=fany(v,k);if(r!=="")return r}}return ""}
 function findKey(o,k){if(o&&typeof o==="object"){if(k in o&&typeof o[k]==="string")return o[k];for(const v of Object.values(o)){const r=findKey(v,k);if(r)return r}}return ""}
-function ewbPush(b){if(!b||!Array.isArray(b.Push_Data_List))return b;const u=b.EWBUserName||b.EwbUserName||"",p=b.EWBPassword||b.EwbPassword||"";
+function ewbPush(b){if(b&&b.Push_Data_List&&!Array.isArray(b.Push_Data_List)&&Array.isArray(b.Push_Data_List.Data)){const mv={};Object.keys(b).forEach(k=>{if(/^(CDKey|EFUserName|EFPassword|EInvUserName|EInvPassword|EWBUserName|EWBPassword)$/i.test(k)){mv[k]=b[k];delete b[k]}});b.Push_Data_List.Data.forEach(r=>Object.assign(r,mv));return b}if(!b||!Array.isArray(b.Push_Data_List))return b;const u=b.EWBUserName||b.EwbUserName||"",p=b.EWBPassword||b.EwbPassword||"";
  b.Push_Data_List.forEach(r=>{if(u)r.EWBUserName=u;if(p)r.EWBPassword=p});delete b.EWBUserName;delete b.EWBPassword;delete b.EwbUserName;delete b.EwbPassword;return b}
 function apiBodyFor(kind,live){
  const C0=apiCfg(),cr0=credEff(kind,live),T0=apiTpl(kind,RS.api.act);
