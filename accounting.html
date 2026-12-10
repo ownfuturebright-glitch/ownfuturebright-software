@@ -1156,7 +1156,7 @@ function apiTpl(kind,act){
  const ewbIrn={Irn:RS.irn||"",TransId:"",TransMode:"1",TransDocNo:"",TransDocDt:"",VehNo:"",Distance:0,VehType:"R",TransName:""};
  const T={einv:{can:{Irn:RS.irn||"",CnlRsn:"1",CnlRem:"Data entry mistake"},prt:{Irn:RS.irn||""},ewbirn:ewbIrn},
   ewb:{genirn:ewbIrn,prt:pb,prtd:pb,prta:pb,prtb:pb,veh:{ewbNo:en,vehicleNo:"",fromPlace:"",fromState:0,reasonCode:"1",reasonRem:"",transDocNo:"",transDocDate:"",transMode:"1",vehicleType:"R"},
-   can:{ewbNo:en,cancelRsnCode:2,cancelRmrk:"Data entry mistake"},rej:{ewbNo:en},
+   can:{Push_Data_List:[{GSTIN:pb.GSTIN,EWBNumber:en?Number(en):"",CancelReasonCode:"2",CancelRemark:"Data entry mistake"}],Year:+pb.Year,Month:+pb.Month},rej:{ewbNo:en},
    con:{fromPlace:"",fromState:0,vehicleNo:"",transMode:"1",transDocNo:"",transDocDate:"",tripSheetEwbBills:[{ewbNo:en}]},
    get:{ewbNo:en},tr:{ewbNo:en,transporterId:""},
    ext:{ewbNo:en,vehicleNo:"",fromPlace:"",fromState:0,remainingDistance:0,transDocNo:"",transDocDate:"",transMode:"1",extnRsnCode:1,extnRemarks:"",fromPincode:0,consignmentStatus:"M",transitType:"",addressLine1:"",addressLine2:"",addressLine3:""}}};
