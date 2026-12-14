@@ -3601,12 +3601,25 @@ function prPortalHtml(rec,k){
  if(rec.ewbNumber)h+=`${hdr(n++ +". E-Way Bill Details")}<table class="pp"><tr>${kv("E-Way Bill No.",esc(rec.ewbNumber))}${kv("E-Way Bill Date",esc(dmyT(rec.ewbDate)))}${kv("Valid Upto",esc(dmyT(rec.ewbValidTill)))}</tr></table>`;
  return h+`</div>`;
 }
-function prRun(mode){
+async function prRun(mode){
  const R0=RS.pr;if(!R0)return;const {rec,k}=R0;$("pdlg").close();
  const sel=($("pr_copy")||{}).value||"Original Copy";
  if(mode==="soft")prOpen("Invoice "+(rec.inv||""),prCopies(sel).map(cp=>prEinvHtml(rec,k,cp)).join(""));
  else if(mode==="einv")prPortal(rec,k);
- else if(mode==="ewbs")prOpen("E-Way Bill "+(rec.ewbNumber||rec.inv||""),prEwbHtml(rec,k));
+ else if(mode==="ewbs"){
+  // Fetch distance at the moment the user requests the print, then print the updated saved bill.
+  const bill=DB.sale.find(z=>z.id===rec.id)||rec;
+  const genLog=(bill.edocHistory||[]).slice().reverse().find(z=>z.kind==="ewb"&&z.category==="api"&&/gen/i.test(String(z.action||"")));
+  const live=genLog?genLog.environment==="live":!!(bill.ewbLive||bill.ewbEnvironment==="live"||RS.sbx===false);
+  const distanceResult=await fetchAndSaveEwbDistance(bill,live);
+  if(distanceResult.ok){
+   rec.distance=bill.distance=distanceResult.distance;
+   render();
+  }else if(!bill.distance){
+   alert("Approx Distance fetch nahi ho saka. Print available details ke saath khulega.\n\n"+distanceResult.message);
+  }
+  prOpen("E-Way Bill "+(bill.ewbNumber||bill.inv||""),prEwbHtml(bill,k));
+ }
  else prPortalEwb(rec,k);
 }
 
