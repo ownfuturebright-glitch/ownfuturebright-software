@@ -615,7 +615,7 @@ function stPanel(it,pr){
 
 /* ===== Search / filter helpers (Day Book, Cash/Bank Book, Registers, Ledgers) ===== */
 RS.rf=RS.rf||{};
-const NOPERIOD=["invset","apiset","urlset","backup","ledger","gstr1"];
+const NOPERIOD=["invset","apiset","urlset","backup","ledger","gstr1","gstlogin"];
 const VL={sale:"Sale",purchase:"Purchase",salereturn:"Credit Note (Sale Return)",purchasereturn:"Debit Note (Purchase Return)",receipt:"Receipt",payment:"Payment",journal:"Journal",stock:"Stock Adjustment"};
 const VTYPES=["sale","purchase","salereturn","purchasereturn","receipt","payment","journal"].map(k=>[k,VL[k]]);
 const byDate=(a,b)=>a.date<b.date?-1:a.date>b.date?1:0;
@@ -993,7 +993,62 @@ function gstrCompHtml(){
  R("Outward Supplies (Sales)",sales,"h")+R("B2B Supplies",b2b,"p")+R("Local Supplies (Intra State Sales)",bl,"c")+R("Central Supplies (Inter State Sales)",bc,"c")+R("B2C Large Supplies (Inter-state Invoice Value &gt; ₹2,50,000)",b2cl,"p")+R("Exports",E,"p")+R("SEZ Supplies",E,"p")+R("Deemed Exports",E,"c")+R("B2CS Other Supplies",b2cs,"c")+R("Nil rated, Exempted and Non GST outward supplies",E,"c")+
  R("Effect of Credit/Debit Notes (recorded sale returns)",cn,"p")+R("B2B",cb,"c")+R("B2C",cc,"c")+R("Total Outward Supplies as per Accounts",tot,"t")+R("Less: Effect of advances paid in Previous Tax Periods",E,"c")+R("Add: New Advances Received in Current Tax Period",E,"c")+R("Add: Amendments to details of Outward Supplies of earlier tax periods",E,"c")+R("Total Taxable Value of Recorded Outward Supplies (A)",tot,"t")+R("Changes through GSTR-1A",E,"c")+R("Supplies through E-Commerce Portals",E,"c")+purchasePart+
  `</table><div style="padding:9px 12px;font-size:12px;color:#6b7690">Value = taxable item value before tax. Sale/Purchase returns minus mein dikhte hain. Purchase part: GSTIN wale supplier = ITC, bina GSTIN wale supplier = Reverse Charge. Exports, SEZ, advances, amendments aur nil-rated ke liye alag vivaran aavashyak hai.</div></div>`}
-R.gstlogin={t:"GST Portal Login",f(){const c=comp();return `<div style="padding:22px;line-height:1.8"><p>Company: <b>${esc(c.name||"-")}</b> &nbsp; GSTIN: <b>${esc(c.gstin||"-")}</b></p><button onclick="window.open('https://services.gst.gov.in/services/login','_blank')">Open GST Portal Login</button> <button class="g" onclick="cpTxt('${esc(c.gstin||"")}')">Copy GSTIN</button><p style="color:#6b7690;font-size:13px">The official GST portal opens in a new tab. Your username, password or OTP is never saved in this file.</p></div>`}};
+/* ===== GST Portal Login via local helper (gst_helper.py) ===== */
+const GLH="http://127.0.0.1:8765";
+RS.gl=RS.gl||{u:"",p:"",save:true,st:"idle",msg:"",err:"",img:"",cap:"",has:false,loaded:""};
+function glKey(){const c=comp();return String(c.gstin||c.id||"default")}
+async function glCall(path,body){const r=await fetch(GLH+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:glKey()},body||{}))});return r.json()}
+async function glLoad(){const G=RS.gl;try{const pg=await fetch(GLH+"/ping");if(!pg.ok)throw 0;const r=await glCall("/creds/get");G.u=G.u||r.username||"";G.has=!!r.has_password;if(G.st==="nohelper")G.st="idle"}catch(e){G.st="nohelper"}if(cur==="gstlogin")render()}
+async function glStart(){const G=RS.gl;if(!String(G.u).trim()){G.err="GST username daalo.";render();return}G.st="busy";G.err="";G.msg="Chrome me GST portal khul raha hai...";render();
+ try{const r=await glCall("/login/start",{username:G.u,password:G.p,save:G.save});G.p="";
+  if(!r.ok){G.st="idle";G.err=r.error||"Error";if(G.save&&!r.error)G.has=true}
+  else if(r.done){G.st="done";G.msg=r.msg||"Login ho gaya."}
+  else{G.st="captcha";G.img=r.img;G.cap="";G.msg="";if(G.save)G.has=true}
+ }catch(e){G.st="nohelper"}render();glFocus()}
+async function glSubmit(){const G=RS.gl;if(!String(G.cap).trim())return;G.st="busy";G.err="";G.msg="Captcha portal par daal kar login ho raha hai...";render();
+ try{const r=await glCall("/login/submit",{captcha:G.cap});
+  if(r.ok&&r.done){G.st="done";G.msg=r.msg||"Login ho gaya."}
+  else if(r.img){G.st="captcha";G.img=r.img;G.cap="";G.err=r.error||"Login nahi hua, naya captcha daalo."}
+  else{G.st="captcha";G.err=r.error||"Login nahi hua."}
+ }catch(e){G.st="nohelper"}render();glFocus()}
+async function glNewCaptcha(){const G=RS.gl;G.st="busy";G.err="";G.msg="Naya captcha aa raha hai...";render();
+ try{const r=await glCall("/login/captcha");if(r.ok&&r.img){G.st="captcha";G.img=r.img;G.cap=""}else if(r.done){G.st="done";G.msg=r.msg}else{G.st="idle";G.err=r.error||"Error"}}catch(e){G.st="nohelper"}render();glFocus()}
+async function glForget(){if(!confirm("Is company ka saved username/password is PC se hata dein?"))return;try{await glCall("/creds/delete");RS.gl.has=false;RS.gl.u=""}catch(e){}render()}
+function glFocus(){setTimeout(()=>{const e=document.getElementById("glCap");if(e)e.focus()},60)}
+/* ---- Phone/any-device mode: login encrypted with PIN, copy buttons + open portal ---- */
+const b64e=u=>btoa(String.fromCharCode(...new Uint8Array(u))),b64d=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function glKeyFor(pin,salt){const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:200000,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
+async function glEnc(pin,txt){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),k=await glKeyFor(pin,salt),ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,new TextEncoder().encode(txt));return {salt:b64e(salt),iv:b64e(iv),ct:b64e(ct)}}
+async function glDec(pin,r){const k=await glKeyFor(pin,b64d(r.salt));const d=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64d(r.iv)},k,b64d(r.ct));return new TextDecoder().decode(d)}
+function glRec(){return (DB.gstLogin||{})[glKey()]||null}
+RS.gla=RS.gla||{u:"",p:"",pin:"",pin2:"",msg:"",err:""};
+async function glAsSave(){const A=RS.gla;A.err="";A.msg="";
+ if(!String(A.u).trim()||!A.p){A.err="Username aur password dono daalo.";render();return}
+ if(String(A.pin).length<6){A.err="PIN/passphrase kam se kam 6 akshar ka rakho.";render();return}
+ if(A.pin!==A.pin2){A.err="Dono PIN same nahi hain.";render();return}
+ try{const e=await glEnc(A.pin,A.p);DB.gstLogin=DB.gstLogin||{};DB.gstLogin[glKey()]=Object.assign({u:String(A.u).trim()},e);save();A.p="";A.pin2="";A.msg="Login save ho gaya (PIN se lock). Ab kisi bhi device se use kar sakte ho.";}catch(x){A.err="Save nahi hua: "+x.message}render()}
+async function glAsCopy(what){const A=RS.gla,r=glRec();A.err="";A.msg="";if(!r)return;
+ try{let t;if(what==="u")t=r.u;else{if(!A.pin){A.err="Pehle PIN daalo.";render();return}t=await glDec(A.pin,r)}
+  await navigator.clipboard.writeText(t);A.msg=(what==="u"?"Username":"Password")+" copy ho gaya - portal me paste karo."+(what==="p"?" (1 minute baad clipboard saaf ho jayega)":"");
+  if(what==="p")setTimeout(()=>{try{navigator.clipboard.writeText(" ")}catch(e){}},60000)}
+ catch(x){A.err=what==="p"?"PIN galat hai.":"Copy nahi hua."}render()}
+function glAsForget(){if(!confirm("Saved login hata dein?"))return;if(DB.gstLogin)delete DB.gstLogin[glKey()];save();RS.gla.msg="";RS.gla.err="";render()}
+function glAssistHtml(){const A=RS.gla,r=glRec(),c=comp();
+ const msgH=(A.err?`<div style="margin:8px 0;padding:8px 12px;background:#fdecea;color:#b00020;border-radius:6px">${esc(A.err)}</div>`:"")+(A.msg?`<div style="margin:8px 0;padding:8px 12px;background:#e8f5e9;color:#15803d;border-radius:6px">${esc(A.msg)}</div>`:"");
+ const inp=(ph,k,type)=>`<input type="${type||"text"}" autocomplete="off" placeholder="${ph}" value="${esc(A[k])}" oninput="RS.gla.${k}=this.value" style="width:100%;margin:4px 0">`;
+ if(r)return `<div style="margin-top:14px;padding:14px;border:1px solid #dfe5f2;border-radius:10px;background:#fff"><b>Phone / kisi bhi device par login</b>${msgH}<div style="font-size:13px;color:#6b7690;margin:4px 0">Saved username: <b>${esc(r.u)}</b></div>${inp("Apna PIN/passphrase","pin","password")}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button onclick="glAsCopy('u')">1. Copy Username</button><button onclick="glAsCopy('p')">2. Copy Password</button><button onclick="window.open('https://services.gst.gov.in/services/login','_blank')">3. Open GST Portal</button></div><div style="font-size:12px;color:#6b7690;margin-top:10px;line-height:1.6">Portal me username aur password paste karo, captcha portal par hi type karke Login dabao.</div><div style="margin-top:8px"><button class="g" style="font-size:12px" onclick="glAsForget()">Saved login hatao</button></div></div>`;
+ return `<div style="margin-top:14px;padding:14px;border:1px solid #dfe5f2;border-radius:10px;background:#fff"><b>Phone / kisi bhi device ke liye login save karo</b>${msgH}<div style="font-size:12px;color:#6b7690;margin:4px 0 8px;line-height:1.6">Password PIN se lock (encrypt) hokar save hota hai, isliye har device par same login milega. PIN kahin save nahi hota - bhoologe to login dobara save karna padega.</div>${inp("GST Username","u")}${inp("GST Password","p","password")}${inp("PIN / passphrase (6+ akshar)","pin","password")}${inp("PIN dobara","pin2","password")}<div style="margin-top:8px"><button onclick="glAsSave()">Save login</button></div></div>`}
+R.gstlogin={t:"GST Portal Login",f(){const c=comp(),G=RS.gl,k=glKey();
+ if(G.loaded!==k){G.loaded=k;G.u="";G.p="";G.st="idle";G.err="";G.msg="";setTimeout(glLoad,0)}
+ const hd=`<p>Company: <b>${esc(c.name||"-")}</b> &nbsp; GSTIN: <b>${esc(c.gstin||"-")}</b></p>`;
+ const box=x=>`<div style="padding:22px;line-height:1.8;max-width:560px">${hd}${x}</div>`;
+ const errH=G.err?`<div style="margin:8px 0;padding:8px 12px;background:#fdecea;color:#b00020;border-radius:6px">${esc(G.err)}</div>`:"";
+ if(G.st==="nohelper")return box(`<div style="padding:12px 14px;background:#fff4e5;border:1px solid #f0c36d;border-radius:8px"><b>Captcha software me dikhane ke liye PC par GST Helper chahiye</b> (start_gst_helper.bat chalao, phir <button onclick="RS.gl.loaded='';render()">Dobara check karo</button>). Phone par ya helper ke bina neeche wala tareeka use karo.</div>${glAssistHtml()}`);
+ if(G.st==="busy")return box(`<div style="padding:18px 0;color:#2f4fd8">⏳ ${esc(G.msg||"Please wait...")}</div>`);
+ if(G.st==="done")return box(`<div style="padding:12px 14px;background:#e8f5e9;color:#15803d;border-radius:8px">✔ ${esc(G.msg)}</div><p style="margin-top:14px"><button class="g" onclick="RS.gl.st='idle';render()">Dobara login</button></p>`);
+ if(G.st==="captcha")return box(`${errH}<div style="margin:6px 0 4px;font-size:13px;color:#6b7690">Portal ka captcha:</div><div><img src="data:image/png;base64,${G.img}" alt="captcha" style="border:1px solid #dfe5f2;border-radius:6px;background:#fff;max-width:100%"></div><div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap"><input id="glCap" autocomplete="off" placeholder="Captcha likho" value="${esc(G.cap)}" style="width:180px" oninput="RS.gl.cap=this.value" onkeydown="if(event.key==='Enter')glSubmit()"><button onclick="glSubmit()">Login</button><button class="g" onclick="glNewCaptcha()">↻ Naya captcha</button></div>`);
+ return box(`${errH}<div style="display:grid;grid-template-columns:130px 1fr;gap:8px 10px;align-items:center;margin:8px 0"><label>GST Username</label><input value="${esc(G.u)}" autocomplete="off" oninput="RS.gl.u=this.value"><label>Password</label><input type="password" autocomplete="new-password" placeholder="${G.has?"Saved hai (naya daalo to badal jayega)":""}" oninput="RS.gl.p=this.value"></div><label style="font-size:13px"><input type="checkbox" ${G.save?"checked":""} onchange="RS.gl.save=this.checked"> Is PC par save rakho</label><div style="margin-top:12px"><button onclick="glStart()">Login to GST Portal</button> <button class="g" onclick="cpTxt('${esc(c.gstin||"")}')">Copy GSTIN</button>${G.has?` <button class="g" onclick="glForget()">Saved login hatao</button>`:""}</div><p style="color:#6b7690;font-size:12px;margin-top:12px">Username/password aapke PC ke helper me save hote hain (password Windows Credential Manager me). Ye software ke database ya cloud me save nahi hota.</p>`)
+}};
 R.gstr1={t:"Generate GSTR-1",f(){
  const rows=gstRows(),S={};
  rows.forEach(r=>{const a=S[r.sec]=S[r.sec]||{n:0,tv:0,tax:0};a.n++;a.tv+=r.g.tv;a.tax+=r.g.tax});
