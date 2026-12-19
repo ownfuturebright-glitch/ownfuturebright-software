@@ -942,6 +942,10 @@ function itcOpenAuto(k){delete itcStore(1)[k];save();render()}
 function itcMonths(){const S=new Set();["sale","salereturn","purchase","purchasereturn"].forEach(k=>(DB[k]||[]).forEach(x=>{if(x.date)S.add(String(x.date).slice(0,7))}));Object.keys(itcStore()).forEach(k=>{if(/^\d{4}-\d{2}$/.test(k))S.add(k)});return [...S].sort()}
 function itcPrev(m){const a=m.split("-").map(Number),d=new Date(a[0],a[1]-2,1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")}
 function itcMonth(m,memo){
+ const F=window.__fullDB;if(!F)return itcMonth0(m,memo);
+ const cur={};Object.keys(F).forEach(k=>{cur[k]=DB[k];DB[k]=F[k]});
+ try{return itcMonth0(m,memo)}finally{Object.keys(F).forEach(k=>{DB[k]=cur[k]})}}
+function itcMonth0(m,memo){
  memo=memo||{};if(memo[m])return memo[m];
  const first=itcMonths()[0],H=["ig","cg","sg","cs"],mn=itcStore()[m]||{};
  const au=(first&&m>first)?itcMonth(itcPrev(m),memo).cl:{ig:0,cg:0,sg:0,cs:0},op={},man={};
@@ -3995,9 +3999,9 @@ function render(){
    let reportHtml;try{reportHtml=(()=>{
     if(cur==="dashboard"||["ledger","recv","pay","finpos","payremind","stockstatus","itemledger"].includes(cur)||SRCH.includes(cur)) return R[cur].f();
     const dateKeys=["sale","purchase","salereturn","purchasereturn","receipt","payment","journal","po","stock"];
-    const saved={}; const range=reportPeriodRange();
+    const saved={}; const range=reportPeriodRange(); window.__fullDB=saved;
     dateKeys.forEach(k=>{saved[k]=DB[k];DB[k]=(DB[k]||[]).filter(x=>!x.date||(x.date>=range.from&&x.date<=range.to));});
-    try { return R[cur].f(); } finally { dateKeys.forEach(k=>{if(saved[k])DB[k]=saved[k];}); }
+    try { return R[cur].f(); } finally { dateKeys.forEach(k=>{if(saved[k])DB[k]=saved[k];}); window.__fullDB=null; }
    })()}catch(err){console.error(err);reportHtml='<div style="padding:16px;color:#b00020"><b>Report kholte waqt error aaya:</b> '+esc(err&&err.message||err)+'<pre style="white-space:pre-wrap;font-size:11px;color:#444">'+esc(String(err&&err.stack||"").split("\n").slice(0,4).join("\n"))+'</pre></div>'}
    $("list").innerHTML=(RS.regTabs?regTabsHtml():"")+(cur==="dashboard"||NOPERIOD.includes(cur)?"":reportPeriodControls())+reportHtml;
    $("extra").innerHTML=reportExportButtons();
