@@ -615,7 +615,7 @@ function stPanel(it,pr){
 
 /* ===== Search / filter helpers (Day Book, Cash/Bank Book, Registers, Ledgers) ===== */
 RS.rf=RS.rf||{};
-const NOPERIOD=["invset","apiset","urlset","backup","ledger"];
+const NOPERIOD=["invset","apiset","urlset","backup","ledger","gstr1"];
 const VL={sale:"Sale",purchase:"Purchase",salereturn:"Credit Note (Sale Return)",purchasereturn:"Debit Note (Purchase Return)",receipt:"Receipt",payment:"Payment",journal:"Journal",stock:"Stock Adjustment"};
 const VTYPES=["sale","purchase","salereturn","purchasereturn","receipt","payment","journal"].map(k=>[k,VL[k]]);
 const byDate=(a,b)=>a.date<b.date?-1:a.date>b.date?1:0;
@@ -3997,7 +3997,7 @@ function render(){
   if(gated&&RS.gateOk!==cur){$("list").className="";$("list").innerHTML=gateHtml();setTimeout(()=>{const e=$("gpw");if(e&&e.focus)e.focus()},50)}
   else {
    let reportHtml;try{reportHtml=(()=>{
-    if(cur==="dashboard"||["ledger","recv","pay","finpos","payremind","stockstatus","itemledger"].includes(cur)||SRCH.includes(cur)) return R[cur].f();
+    if(cur==="dashboard"||["ledger","recv","pay","finpos","payremind","stockstatus","itemledger"].includes(cur)||cur==="gstr1"||SRCH.includes(cur)) return R[cur].f();
     const dateKeys=["sale","purchase","salereturn","purchasereturn","receipt","payment","journal","po","stock"];
     const saved={}; const range=reportPeriodRange(); window.__fullDB=saved;
     dateKeys.forEach(k=>{saved[k]=DB[k];DB[k]=(DB[k]||[]).filter(x=>!x.date||(x.date>=range.from&&x.date<=range.to));});
