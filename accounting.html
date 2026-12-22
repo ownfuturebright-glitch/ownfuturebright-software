@@ -3962,8 +3962,8 @@ const $=id=>document.getElementById(id);
 function buildNav(){
  const it=k=>CH[k]?`<a data-p="${k}"><span>${ICON[k]}</span>${T(k)}<span class="ar2">${OPEN[k]?"⌃":"⌄"}</span></a><div class="sub ${OPEN[k]?"":"shut"}">${CH[k].map(c=>`<a data-k="${c}" class="${c===cur?"on":""}">${T(c)}</a>`).join("")}</div>`:`<a data-k="${k}" class="${k===cur?"on":""}"><span>${ICON[k]}</span>${T(k)}</a>`;
  $("nav").innerHTML="<h2>📒 Accounts</h2>"+`<a class="top1 ${cur==="dashboard"?"on":""}" data-k="dashboard"><span>▦</span>Dashboard</a>`+GROUPS.map(([g,ic,ks0])=>{const ks=ks0.filter(navOk);return !ks.length?"":`<div class="grp ${OPEN[g]?"":"shut"}"><div class="gh" data-g="${g}"><span>${ic}</span>${g}<span class="ar">⌃</span></div><div class="gb">`+ks.map(it).join("")+"</div></div>"}).join("");
- $("nav").querySelectorAll(".gh").forEach(h=>h.onclick=()=>{OPEN[h.dataset.g]=!OPEN[h.dataset.g];buildNav()});
- $("nav").querySelectorAll("a[data-p]").forEach(a=>a.onclick=()=>{OPEN[a.dataset.p]=!OPEN[a.dataset.p];buildNav()});
+ $("nav").querySelectorAll(".gh").forEach(h=>h.onclick=()=>{const g=h.dataset.g,o=!OPEN[g];GROUPS.forEach(([n])=>OPEN[n]=false);Object.keys(CH).forEach(k=>OPEN[k]=false);OPEN[g]=o;buildNav()});
+ $("nav").querySelectorAll("a[data-p]").forEach(a=>a.onclick=()=>{const p=a.dataset.p,o=!OPEN[p];Object.keys(CH).forEach(k=>OPEN[k]=false);OPEN[p]=o;buildNav()});
  $("nav").querySelectorAll("a[data-k]").forEach(a=>a.onclick=()=>{RS.regTabs=false;RS.back=null;RS.vf=null;if(KC[a.dataset.k])RS.sf=null;cur=a.dataset.k;$("q").value="";render()});
 }
 
@@ -4043,7 +4043,7 @@ function render(){
  if(!isAdmin()&&NAV_ADMIN.includes(cur))cur="dashboard";
  coEnsure();
  if(RS.vf&&RS.vf.k!==cur)RS.vf=null;
- if(RS.lastCur!==cur){RS.lastCur=cur;GROUPS.forEach(([g,,ks])=>{if(ks.includes(cur))OPEN[g]=true});Object.keys(CH).forEach(q=>{if(CH[q].includes(cur)){OPEN[q]=true;GROUPS.forEach(([g,,ks])=>{if(ks.includes(q))OPEN[g]=true})}})}
+ if(RS.lastCur!==cur){RS.lastCur=cur;GROUPS.forEach(([n])=>OPEN[n]=false);Object.keys(CH).forEach(k=>OPEN[k]=false);GROUPS.forEach(([g,,ks])=>{if(ks.includes(cur))OPEN[g]=true});Object.keys(CH).forEach(q=>{if(CH[q].includes(cur)){OPEN[q]=true;GROUPS.forEach(([g,,ks])=>{if(ks.includes(q))OPEN[g]=true})}})}
  buildNav();renderTop();
  const isR=!!R[cur],dash=cur==="dashboard";
  $("add").style.display=(!isR||dash)?"":"none";$("q").style.display=isR?"none":"";
