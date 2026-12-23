@@ -261,6 +261,18 @@ main{min-width:0;width:calc(100% - 230px)}
 .rtabs button{flex:1 1 auto;border:0;background:transparent;color:#3a4560;font-weight:600;font-size:13px;padding:10px 14px;border-radius:10px;cursor:pointer;text-align:center;line-height:1.25;min-width:90px}
 .rtabs button:hover{background:#e1e5f0}
 .rtabs button.on{background:#2f56d9;color:#fff;box-shadow:0 2px 6px #2f56d955}
+/* Mobile popup fix: Save / Cancel always visible */
+dialog{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow:auto;box-sizing:border-box}
+#dlg[open]{display:flex;flex-direction:column;overflow:hidden}
+#dlg>*{flex:0 0 auto}
+#dlg>#frm{flex:0 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#dlg>.btns{background:#fff}
+#pdlg .btns,#bill_dlg .btns{position:sticky;bottom:-20px;background:#fff;padding:10px 0}
+@media(max-width:820px){
+ #dlg.cmp.cmp>#frm,#dlg>#frm{max-height:none}
+ #dlg.cmp>.btns{padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+}
+.authbox,#waChoice>div,body>div[style*="z-index: 99999"]>div{max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto}
 </style>
 </head>
 <body>
