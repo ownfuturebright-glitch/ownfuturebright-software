@@ -1253,7 +1253,7 @@ function apiTpl(kind,act){
  const ewbIrn={Irn:RS.irn||"",TransId:"",TransMode:"1",TransDocNo:"",TransDocDt:"",VehNo:"",Distance:0,VehType:"R",TransName:""};
  const T={einv:{can:{Irn:RS.irn||"",CnlRsn:"1",CnlRem:"Data entry mistake"},prt:{Irn:RS.irn||""},ewbirn:ewbIrn},
   ewb:{genirn:ewbIrn,prt:pb,prtd:pb,prta:pb,prtb:pb,veh:{ewbNo:en,vehicleNo:"",fromPlace:"",fromState:0,reasonCode:"1",reasonRem:"",transDocNo:"",transDocDate:"",transMode:"1",vehicleType:"R"},
-   can:{ewbNo:en,cancelRsnCode:2,cancelRmrk:"Data entry mistake"},rej:{ewbNo:en},
+   can:{ewbNo:en,cancelRsnCode:3,cancelRmrk:"Data entry mistake"},rej:{ewbNo:en},
    con:{fromPlace:"",fromState:0,vehicleNo:"",transMode:"1",transDocNo:"",transDocDate:"",tripSheetEwbBills:[{ewbNo:en}]},
    get:{ewbNo:en},tr:{ewbNo:en,transporterId:""},
    ext:{ewbNo:en,vehicleNo:"",fromPlace:"",fromState:0,remainingDistance:0,transDocNo:"",transDocDate:"",transMode:"1",extnRsnCode:1,extnRemarks:"",fromPincode:0,consignmentStatus:"M",transitType:"",addressLine1:"",addressLine2:"",addressLine3:""}}};
@@ -1264,8 +1264,14 @@ function fany(o,k){if(o&&typeof o==="object"){if(k in o&&o[k]!==null&&typeof o[k
 function findKey(o,k){if(o&&typeof o==="object"){if(k in o&&typeof o[k]==="string")return o[k];for(const v of Object.values(o)){const r=findKey(v,k);if(r)return r}}return ""}
 function ewbPush(b){if(!b||!Array.isArray(b.Push_Data_List))return b;const u=b.EWBUserName||b.EwbUserName||"",p=b.EWBPassword||b.EwbPassword||"";
  b.Push_Data_List.forEach(r=>{if(u)r.EWBUserName=u;if(p)r.EWBPassword=p});delete b.EWBUserName;delete b.EWBPassword;delete b.EwbUserName;delete b.EwbPassword;return b}
+function ewbCanFix(b){
+ const r=(b.Push_Data_List&&b.Push_Data_List[0])||b,sx=DB.sale.find(z=>z.id===RS.es)||{},d=String(sx.date||"").match(/^(\d{4})-(\d{2})-/),t=new Date(),no=String(r.EWBNumber||r.ewbNo||edocEwbNo(sx)||"");
+ return {Push_Data_List:[{GSTIN:b.GSTIN||b.Bill_From_GSTIN||r.GSTIN||sx.ewbGstin||comp().gstin||"",EWBNumber:/^\d{12}$/.test(no)?Number(no):no,CancelReasonCode:String(r.CancelReasonCode||r.cancelRsnCode||"3"),CancelRemark:r.CancelRemark||r.cancelRmrk||"Data entry mistake",EWBUserName:b.EWBUserName||b.EwbUserName||r.EWBUserName||"",EWBPassword:b.EWBPassword||b.EwbPassword||r.EWBPassword||""}],
+  Year:Number(b.Year)||(d?+d[1]:t.getFullYear()),Month:Number(b.Month)||(d?+d[2]:t.getMonth()+1),EFUserName:b.EFUserName||b.EFUsername||"",EFPassword:b.EFPassword||"",CDKey:String(b.CDKey||b.Cdkey||"")};
+}
 function apiBodyFor(kind,live){
  const C0=apiCfg(),cr0=credEff(kind,live),T0=apiTpl(kind,RS.api.act);
+ if(kind==="ewb"&&RS.api.act==="can")return JSON.stringify(ewbCanFix(C0.mode==="headers"||!cr0?T0:{...T0,...cr0}),null,2);
  return JSON.stringify(ewbPush(C0.mode==="headers"||Array.isArray(T0)||!cr0?T0:{...T0,...cr0}),null,2);
 }
 function apiOpEinv(live,L,a){
@@ -1402,7 +1408,8 @@ async function apiSend(kind,live,skipAsk){
  if(kind==="ewb"&&(a.act==="gen"||a.act==="genirn")&&ewbLocked(DB.sale.find(z=>z.id===RS.es),live)){alert("E-Way Bill is already generated for this bill and saved ("+edocEwbNo(DB.sale.find(z=>z.id===RS.es))+"). It cannot be generated again.");return}
  try{body=JSON.parse(a.body)}catch(x){alert("The request body is not valid JSON");return}
  const C=apiCfg(),cr=credEff(kind,live);if(cr===null){alert("The credentials in Webtel API Settings are not valid JSON");return}
- h={};if(C.mode==="headers")h=cr;else if(!Array.isArray(body))body=ewbPush({...body,...cr});
+ h={};if(C.mode==="headers")h=cr;else if(!Array.isArray(body))body=kind==="ewb"&&a.act==="can"?{...body,...cr}:ewbPush({...body,...cr});
+ if(kind==="ewb"&&a.act==="can")body=ewbCanFix(body);
  if(live&&!confirm("LIVE API: "+act[1]+"\nThis "+(kind==="einv"?"e-invoice":"e-way bill")+" will create or change a real document. Are you sure you want to send it?"))return;
  a.resp="Sending...";render();
  try{
