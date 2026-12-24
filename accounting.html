@@ -1188,12 +1188,34 @@ function edocPage0(kind,live){
  const r=edocBuild(kind),url=PORT[kind][live?"live":"sand"],nm=kind==="einv"?"E-Invoice":"E-Way Bill";
  const warn=r.iss.length?`<div style="margin:0 14px;padding:10px 14px;background:#fff4de;border-radius:8px;font-size:13px"><b>Please fill in / check these details:</b><br>• ${r.iss.map(esc).join("<br>• ")}</div>`:`<div style="margin:0 14px;padding:10px 14px;background:#e3f7ec;border-radius:8px;font-size:13px">✔ All required details are present</div>`;
  const info=live?`<b>Live (Production):</b> This is the real ${nm}. Verify all details before sending.`:`<b>Sandbox (Testing):</b> This sends the selected bill to the Webtel Sandbox API using the configured credentials.`;
- return bills+ewbToggle+ctl+warn+`<div style="padding:12px 14px;font-size:13px;color:#475069">${info}</div>
+ return bills+ewbToggle+ctl+(kind==="ewb"?ewbCancelBox(live):"")+warn+`<div style="padding:12px 14px;font-size:13px;color:#475069">${info}</div>
  <pre style="margin:0 14px 14px;padding:14px;background:#0f1a3a;color:#cfe1ff;border-radius:8px;font-size:12px;max-height:260px;overflow:auto">${esc(JSON.stringify(r.j,null,2))}</pre>
  <div class="ctl" style="padding-top:0"><button onclick="edocDl('${kind}')">⬇ Download JSON</button><button class="g" onclick="edocCp('${kind}')">Copy JSON</button><button class="e" onclick="window.open('${url}','_blank')">Open ${live?"Live":"Sandbox"} Portal</button></div>`;
 }
 R.einvsand={t:"E-Invoice Sandbox",f:()=>edocPage("einv",0)};
 R.einvlive={t:"E-Invoice Live",f:()=>edocPage("einv",1)};
+function ewbCancelBox(live){
+ const o=[["1","Duplicate"],["2","Order Cancelled"],["3","Data Entry Mistake"],["4","Others"]];
+ return `<div style="margin:0 14px 12px;padding:12px 14px;border:1px solid #f0b36b;border-radius:9px;background:#fff8ee;color:#1a2238"><b>Cancel E-Way Bill JSON</b> (selected bill)<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><select onchange="RS.ew.cxCode=this.value">${o.map(r=>`<option value="${r[0]}" ${(RS.ew.cxCode||"1")===r[0]?"selected":""}>${r[0]} - ${r[1]}</option>`).join("")}</select><input placeholder="Cancel remark" value="${esc(RS.ew.cxRemark||"")}" oninput="RS.ew.cxRemark=this.value" style="min-width:220px;flex:1"><button onclick="ewbCancelJson(${live?1:0})">⬇ Download Cancel JSON</button></div></div>`;
+}
+function ewbCancelJson(live){
+ const rec=(DB.sale||[]).find(z=>z.id===RS.es)||(DB.sale||[]).filter(z=>!z.cancelled).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
+ if(!rec){alert("Select a sale bill first.");return}
+ const no=edocEwbNo(rec);
+ if(!/^\d{12}$/.test(no)){alert("No 12-digit E-Way Bill number is saved on this bill.");return}
+ const remark=String(RS.ew.cxRemark||"").trim();
+ if(!remark){alert("Enter the cancel remark.");return}
+ const api=apiCfg();let cfg={},base={};
+ try{cfg=live?(credEff("ewb",true)||{}):JSON.parse(api.sandw||"{}")}catch(e){}
+ try{base=live?{}:JSON.parse(api.sand||"{}")}catch(e){}
+ const g=k=>cfg[k]||base[k]||"";
+ const gstin=String(g("GSTIN")||g("Bill_From_GSTIN")||rec.ewbGstin||(comp()||{}).gstin||"").trim().toUpperCase();
+ const ewbUser=g("EWBUserName")||g("EwbUserName")||gstin,ewbPass=g("EWBPassword")||g("EwbPassword"),efUser=g("EFUserName")||g("EFUsername"),efPass=g("EFPassword"),cdKey=g("CDKey")||g("Cdkey");
+ if(!gstin||!ewbPass||!efUser||!efPass||!cdKey){alert("Webtel "+(live?"Live":"Sandbox")+" credentials are incomplete. Please check Webtel API Settings.");return}
+ const d=String(rec.date||"").match(/^(\d{4})-(\d{2})-/),t=new Date();
+ const j={Push_Data_List:[{GSTIN:gstin,EWBNumber:Number(no),CancelReasonCode:RS.ew.cxCode||"1",CancelRemark:remark,EWBUserName:ewbUser,EWBPassword:ewbPass}],Year:d?+d[1]:t.getFullYear(),Month:d?+d[2]:t.getMonth()+1,EFUserName:efUser,EFPassword:efPass,CDKey:String(cdKey)};
+ dl("ewaybill_cancel_"+no+".json",JSON.stringify(j,null,4),"application/json");
+}
 R.ewbsand={t:"E-Way Bill Sandbox",f:()=>edocPage("ewb",0)};
 R.ewblive={t:"E-Way Bill Live",f:()=>edocPage("ewb",1)};
 
