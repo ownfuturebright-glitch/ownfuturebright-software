@@ -1269,9 +1269,15 @@ function ewbCanFix(b){
  return {Push_Data_List:[{GSTIN:b.GSTIN||b.Bill_From_GSTIN||r.GSTIN||sx.ewbGstin||comp().gstin||"",EWBNumber:/^\d{12}$/.test(no)?Number(no):no,CancelReasonCode:String(r.CancelReasonCode||r.cancelRsnCode||"3"),CancelRemark:r.CancelRemark||r.cancelRmrk||"Data entry mistake",EWBUserName:b.EWBUserName||b.EwbUserName||r.EWBUserName||"",EWBPassword:b.EWBPassword||b.EwbPassword||r.EWBPassword||""}],
   Year:Number(b.Year)||(d?+d[1]:t.getFullYear()),Month:Number(b.Month)||(d?+d[2]:t.getMonth()+1),EFUserName:b.EFUserName||b.EFUsername||"",EFPassword:b.EFPassword||"",CDKey:String(b.CDKey||b.Cdkey||"")};
 }
+function einvCanFix(b){
+ const r=(b.Push_Data_List&&b.Push_Data_List.Data&&b.Push_Data_List.Data[0])||b,sx=DB.sale.find(z=>z.id===RS.es)||{};
+ const v=(...k)=>{for(const o of [b,r])for(const n of k)if(o[n])return String(o[n]);return ""};
+ return {Push_Data_List:{Data:[{Irn:r.Irn||b.Irn||sx.irn||"",GSTIN:v("GSTIN","Bill_From_GSTIN")||sx.irnGstin||comp().gstin||"",CnlRsn:String(r.CnlRsn||"1"),CnlRem:r.CnlRem||"Data entry mistake",CDKey:v("CDKey","Cdkey"),EFUserName:v("EFUserName","EFUsername"),EFPassword:v("EFPassword"),EInvUserName:v("EInvUserName","EinvUserName"),EInvPassword:v("EInvPassword","EinvPassword")}]}};
+}
 function apiBodyFor(kind,live){
  const C0=apiCfg(),cr0=credEff(kind,live),T0=apiTpl(kind,RS.api.act);
  if(kind==="ewb"&&RS.api.act==="can")return JSON.stringify(ewbCanFix(C0.mode==="headers"||!cr0?T0:{...T0,...cr0}),null,2);
+ if(kind==="einv"&&RS.api.act==="can")return JSON.stringify(einvCanFix(C0.mode==="headers"||!cr0?T0:{...T0,...cr0}),null,2);
  return JSON.stringify(ewbPush(C0.mode==="headers"||Array.isArray(T0)||!cr0?T0:{...T0,...cr0}),null,2);
 }
 function apiOpEinv(live,L,a){
@@ -1408,8 +1414,9 @@ async function apiSend(kind,live,skipAsk){
  if(kind==="ewb"&&(a.act==="gen"||a.act==="genirn")&&ewbLocked(DB.sale.find(z=>z.id===RS.es),live)){alert("E-Way Bill is already generated for this bill and saved ("+edocEwbNo(DB.sale.find(z=>z.id===RS.es))+"). It cannot be generated again.");return}
  try{body=JSON.parse(a.body)}catch(x){alert("The request body is not valid JSON");return}
  const C=apiCfg(),cr=credEff(kind,live);if(cr===null){alert("The credentials in Webtel API Settings are not valid JSON");return}
- h={};if(C.mode==="headers")h=cr;else if(!Array.isArray(body))body=kind==="ewb"&&a.act==="can"?{...body,...cr}:ewbPush({...body,...cr});
+ h={};if(C.mode==="headers")h=cr;else if(!Array.isArray(body))body=a.act==="can"?{...body,...cr}:ewbPush({...body,...cr});
  if(kind==="ewb"&&a.act==="can")body=ewbCanFix(body);
+ if(kind==="einv"&&a.act==="can")body=einvCanFix(body);
  if(live&&!confirm("LIVE API: "+act[1]+"\nThis "+(kind==="einv"?"e-invoice":"e-way bill")+" will create or change a real document. Are you sure you want to send it?"))return;
  a.resp="Sending...";render();
  try{
