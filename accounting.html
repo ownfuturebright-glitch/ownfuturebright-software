@@ -1311,18 +1311,18 @@ function edocLog(rec,entry){
  rec.edocHistory=rec.edocHistory.slice(0,30);save();
 }
 function edocSafeRequest(obj){const x=JSON.parse(JSON.stringify(obj||{}));const hide=k=>/password|cdkey|token|secret|authorization/i.test(k);const walk=o=>{if(!o||typeof o!=="object")return;Object.keys(o).forEach(k=>{if(hide(k))o[k]="[HIDDEN]";else walk(o[k])})};walk(x);return x}
-function edocOpenSaved(raw,title){
+function edocOpenSaved(raw,title,name){
  const w=window.open("","_blank");if(!w){alert("Saved print kholne ke liye pop-ups allow karein.");return}
  try{let J;try{J=JSON.parse(raw)}catch(e){J=null}
   const find=(o,test)=>{if(typeof o==="string")return test(o)?o:"";if(o&&typeof o==="object")for(const v of Object.values(o)){const z=find(v,test);if(z)return z}return ""};
   const html=(typeof raw==="string"&&/^\s*(<!doctype html|<html)/i.test(raw))?raw:find(J,v=>/^\s*(<!doctype html|<html)/i.test(v));
   const pdf=find(J,v=>/^JVBERi0/.test(String(v).trim()));
-  if(html){w.document.open();w.document.write(html);w.document.close();w.focus();setTimeout(()=>w.print(),500);return}
-  if(pdf){w.location.href=URL.createObjectURL(prB64Blob(pdf,"application/pdf"));return}
+  if(html){w.document.open();w.document.write(html);w.document.close();if(name)w.document.title=name;w.focus();setTimeout(()=>w.print(),500);return}
+  if(pdf){prPdf(w,prB64Blob(pdf,"application/pdf"),name);return}
   if(J&&typeof J==="object"){
    const u=find(J,v=>/^https?:\/\/\S+$/i.test(String(v).trim())&&/pdf|print|download/i.test(v));if(u){w.location.href=u;return}
   }
-  if(/^JVBER/.test(String(raw).trim())){w.location.href=URL.createObjectURL(prB64Blob(String(raw).trim(),"application/pdf"));return}
+  if(/^JVBER/.test(String(raw).trim())){prPdf(w,prB64Blob(String(raw).trim(),"application/pdf"),name);return}
   w.document.write('<!doctype html><meta charset="utf-8"><title>'+esc(title)+'</title><body style="font:13px monospace;white-space:pre-wrap;padding:20px"></body>');w.document.body.textContent=raw;w.document.close();
  }catch(e){w.close();alert("Saved response open nahi ho saka: "+e.message)}
 }
@@ -2341,6 +2341,9 @@ table.t{border-collapse:collapse;width:100%}table.t td,table.t th{padding:5px 8p
 .r{text-align:right}.c{text-align:center}.gray{border-bottom:1px solid #bbb}
 .it td,.it th{border-left:1px solid #000;border-right:1px solid #000}.it th{border-top:1px solid #000;border-bottom:1px solid #000;padding:6px 8px;font-weight:bold;text-align:left}
 .tx td,.tx th{border:1px solid #000;padding:3px 8px}.it td{padding:3px 8px}.tx th{text-align:left}`;
+function prName(rec,ewbNo){const n=String(rec.inv||docNo("sale",rec)).replace(/[\\\/:*?"<>|]+/g,"-");return ewbNo?n+"-"+ewbNo:n}
+function prPdf(w,blob,name){const u=URL.createObjectURL(blob);if(!name){w.location.href=u;return}
+ w.document.open();w.document.write('<!doctype html><meta charset="utf-8"><title>'+esc(name)+'</title><body style="margin:0;font:14px Arial"><div style="height:48px;display:flex;align-items:center;gap:14px;padding:0 14px"><b>'+esc(name)+'</b><a href="'+u+'" download="'+esc(name)+'.pdf">Download PDF</a></div><iframe src="'+u+'" style="border:0;width:100%;height:calc(100vh - 48px)"></iframe></body>');w.document.close()}
 function prOpen(title,body){
  const w=window.open("","_blank");if(!w){alert("Please allow pop-ups to print");return}
  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRCSS}</style></head><body>${body}
@@ -2353,16 +2356,16 @@ function prFind(o,f){if(typeof o==="string")return f(o)?o:"";if(o&&typeof o==="o
 function prB64Blob(b,type){const bin=atob(b.replace(/\s/g,"")),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type})}
 async function prPortal(rec,k){
  const local=()=>prPortalHtml(rec,k);
- if(!rec.irn){alert("This bill has no IRN yet, so the official GST print is not available. Showing the local e-invoice print instead.");prOpen("e-Invoice "+(rec.inv||""),local());return}
+ if(!rec.irn){alert("This bill has no IRN yet, so the official GST print is not available. Showing the local e-invoice print instead.");prOpen(prName(rec),local());return}
  const w=window.open("","_blank");if(!w){alert("Please allow pop-ups to print");return}
  w.document.write('<!doctype html><title>e-Invoice</title><body style="font-family:Arial;padding:30px;color:#334">Fetching the official e-Invoice print from Webtel (PrintEInvByIRN)...</body>');
  const live=rec.irnEnvironment!=="sand",e=live?"l":"s",kind="einv";
- const cached=(rec.edocHistory||[]).find(z=>z.category==="portalPrint"&&z.kind==="einv"&&z.ok&&z.response);if(cached){edocOpenSaved(cached.response,"Saved official e-Invoice print");return}
+ const cached=(rec.edocHistory||[]).find(z=>z.category==="portalPrint"&&z.kind==="einv"&&z.ok&&z.response);if(cached){edocOpenSaved(cached.response,"Saved official e-Invoice print",prName(rec));return}
  const fail=(msg,raw)=>{
   w.document.open();
   w.document.write('<!doctype html><meta charset="utf-8"><title>e-Invoice</title><body style="font-family:Arial;padding:24px;color:#222"><div style="padding:12px 14px;background:#fff4e5;border:1px solid #f0c27a;border-radius:8px"><b>Could not get the official e-Invoice print.</b><div style="margin-top:6px;white-space:pre-wrap">'+esc(msg)+'</div></div>'+(raw?'<pre style="margin-top:14px;white-space:pre-wrap;word-break:break-all;background:#f6f7fb;padding:10px;border-radius:8px;font-size:12px;max-height:50vh;overflow:auto">'+esc(raw.slice(0,4000))+'</pre>':'')+'<button id="lb" style="margin-top:16px;padding:10px 16px">Open local e-Invoice print instead</button></body>');
   w.document.close();
-  w.document.getElementById("lb").onclick=()=>{w.document.open();w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>e-Invoice '+esc(rec.inv||"")+'</title><style>'+PRCSS+'</style></head><body>'+local()+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),500)};
+  w.document.getElementById("lb").onclick=()=>{w.document.open();w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(prName(rec))+'</title><style>'+PRCSS+'</style></head><body>'+local()+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),500)};
  };
  try{
   const act=ACTS[kind+e].find(z=>z[0]==="prt"),C=apiCfg(),cr=credEff(kind,live);
@@ -2373,15 +2376,15 @@ async function prPortal(rec,k){
   for(const u of cands){try{r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json",...hd},body:JSON.stringify(body)});break}catch(er){lastErr=er}}
   if(!r){fail("Request failed: "+(lastErr&&lastErr.message)+"\nTried: "+cands.join("  and  ")+"\nThe Webtel server must allow this page (CORS), and an https page cannot call an http URL.");return}
   const ct=(r.headers.get("content-type")||"").toLowerCase();
-  if(/pdf/.test(ct)){const b=await r.blob();w.location.href=URL.createObjectURL(new Blob([b],{type:"application/pdf"}));return}
+  if(/pdf/.test(ct)){const b=await r.blob();prPdf(w,new Blob([b],{type:"application/pdf"}),prName(rec));return}
   const t=await r.text();edocLog(rec,{category:"portalPrint",kind:"einv",environment:live?"live":"sandbox",action:"prt",actionName:"Official e-Invoice portal print",url:u0,httpStatus:r.status,ok:r.ok,request:edocSafeRequest(body),response:t,responseType:ct||"text/plain"});let J=null;try{J=JSON.parse(t)}catch(x){}
   if(J===null){
-   if(/^\s*(<!doctype|<html)/i.test(t)){w.document.open();w.document.write(t);w.document.close();w.focus();setTimeout(()=>w.print(),600);return}
-   if(/^JVBER/.test(t.trim())){w.location.href=URL.createObjectURL(prB64Blob(t.trim(),"application/pdf"));return}
+   if(/^\s*(<!doctype|<html)/i.test(t)){w.document.open();w.document.write(t);w.document.close();w.document.title=prName(rec);w.focus();setTimeout(()=>w.print(),600);return}
+   if(/^JVBER/.test(t.trim())){prPdf(w,prB64Blob(t.trim(),"application/pdf"),prName(rec));return}
    fail("Webtel returned an unexpected reply (HTTP "+r.status+").",t);return}
   const pdf=prFind(J,v=>/^JVBERi0/.test(v.trim())),html=prFind(J,v=>/^\s*(<!doctype html|<html)/i.test(v)),url=prFind(J,v=>/^https?:\/\/\S+$/i.test(v.trim())&&/pdf|print|download|\.html?/i.test(v));
-  if(pdf){w.location.href=URL.createObjectURL(prB64Blob(pdf,"application/pdf"));return}
-  if(html){w.document.open();w.document.write(html);w.document.close();w.focus();setTimeout(()=>w.print(),600);return}
+  if(pdf){prPdf(w,prB64Blob(pdf,"application/pdf"),prName(rec));return}
+  if(html){w.document.open();w.document.write(html);w.document.close();w.document.title=prName(rec);w.focus();setTimeout(()=>w.print(),600);return}
   if(url){w.location.href=url.trim();return}
   const em=prFind(J,v=>false)||(Array.isArray(J)?J[0]:J)||{};
   fail((em.ErrorMessage||em.errorMessage||"Webtel did not send a printable document")+" (HTTP "+r.status+")",t);
@@ -3723,7 +3726,7 @@ function prPortalHtml(rec,k){
 async function prRun(mode){
  const R0=RS.pr;if(!R0)return;const {rec,k}=R0;$("pdlg").close();
  const sel=($("pr_copy")||{}).value||"Original Copy";
- if(mode==="soft")prOpen("Invoice "+(rec.inv||""),prCopies(sel).map(cp=>prEinvHtml(rec,k,cp)).join(""));
+ if(mode==="soft")prOpen(prName(rec),prCopies(sel).map(cp=>prEinvHtml(rec,k,cp)).join(""));
  else if(mode==="einv")prPortal(rec,k);
  else if(mode==="ewbs"){
   // Fetch distance at the moment the user requests the print, then print the updated saved bill.
@@ -3737,14 +3740,14 @@ async function prRun(mode){
   }else if(!bill.distance){
    alert("Approx Distance fetch nahi ho saka. Print available details ke saath khulega.\n\n"+distanceResult.message);
   }
-  prOpen("E-Way Bill "+(bill.ewbNumber||bill.inv||""),prEwbHtml(bill,k));
+  prOpen(prName(bill,edocEwbNo(bill)),prEwbHtml(bill,k));
  }
  else prPortalEwb(rec,k);
 }
 
 /* Fetch the official Webtel E-Way Bill Part-B print (Live or Sandbox) */
 async function prPortalEwb(rec,k){
- const cached=(rec.edocHistory||[]).find(z=>z.category==="portalPrint"&&z.kind==="ewb"&&z.ok&&z.response&&!/INVALID GSTIN|"IsSuccess"\s*:\s*"false"/i.test(z.response));if(cached){edocOpenSaved(cached.response,"Saved official E-Way Bill print");return}
+ const cached=(rec.edocHistory||[]).find(z=>z.category==="portalPrint"&&z.kind==="ewb"&&z.ok&&z.response&&!/INVALID GSTIN|"IsSuccess"\s*:\s*"false"/i.test(z.response));if(cached){edocOpenSaved(cached.response,"Saved official E-Way Bill print",prName(rec,edocEwbNo(rec)));return}
  let ewbNo=String(edocEwbNo(rec)||"").trim();
  if(!/^\d{12}$/.test(ewbNo)){const sm=DB.sale.find(z=>z.inv&&z.inv===rec.inv&&/^\d{12}$/.test(String(edocEwbNo(z)||"").trim()));if(sm)ewbNo=String(edocEwbNo(sm)).trim()}
  if(!/^\d{12}$/.test(ewbNo)){
@@ -3797,20 +3800,20 @@ async function prPortalEwb(rec,k){
   const find=(o,keys)=>{if(!o||typeof o!=="object")return "";for(const key of keys){if(o[key]!==undefined&&o[key]!==null&&o[key]!=="")return o[key]}for(const v of Object.values(o)){const z=find(v,keys);if(z)return z}return ""};
   let b64=typeof data==="string"?data:find(data,["PDF","Pdf","pdf","PDFData","PdfData","FileData","fileData","Base64","base64","Data","data"]);
   let html=typeof data==="string"&&/^\s*<!doctype html|^\s*<html/i.test(data)?data:find(data,["HTML","Html","html"]);
-  if(html){w.document.open();w.document.write(html);w.document.close();w.focus();setTimeout(()=>w.print(),500);return}
+  if(html){w.document.open();w.document.write(html);w.document.close();w.document.title=prName(rec,ewbNo);w.focus();setTimeout(()=>w.print(),500);return}
   if(b64){
    b64=String(b64).replace(/^data:application\/pdf;base64,/i,"").replace(/\s/g,"");
    const bin=atob(b64),bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
    const blob=new Blob([bytes],{type:"application/pdf"}),blobUrl=URL.createObjectURL(blob);
-   const fileName="EWay-Bill-"+ewbNo+".pdf";
-   w.document.open();w.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>E-Way Bill '+esc(ewbNo)+'</title><style>html,body{height:100%;margin:0;font:14px Arial}header{height:54px;display:flex;align-items:center;gap:16px;padding:0 16px;background:#111a33;color:white}a{background:#315bff;color:white;text-decoration:none;padding:9px 15px;border-radius:7px;font-weight:bold}iframe{width:100%;height:calc(100% - 54px);border:0}</style></head><body><header><b>E-Way Bill '+esc(ewbNo)+'</b><a id="dl" href="'+blobUrl+'" download="'+esc(fileName)+'">Download PDF</a></header><iframe title="E-Way Bill PDF" src="'+blobUrl+'"></iframe></body></html>');w.document.close();return;
+   const fileName=prName(rec,ewbNo)+".pdf";
+   w.document.open();w.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(prName(rec,ewbNo))+'</title><style>html,body{height:100%;margin:0;font:14px Arial}header{height:54px;display:flex;align-items:center;gap:16px;padding:0 16px;background:#111a33;color:white}a{background:#315bff;color:white;text-decoration:none;padding:9px 15px;border-radius:7px;font-weight:bold}iframe{width:100%;height:calc(100% - 54px);border:0}</style></head><body><header><b>E-Way Bill '+esc(ewbNo)+'</b><a id="dl" href="'+blobUrl+'" download="'+esc(fileName)+'">Download PDF</a></header><iframe title="E-Way Bill PDF" src="'+blobUrl+'"></iframe></body></html>');w.document.close();return;
   }
   w.document.open();w.document.write('<!doctype html><title>E-Way Bill API Response</title><body style="font:13px monospace;white-space:pre-wrap;padding:20px"></body>');
   w.document.body.textContent=typeof data==="string"?data:JSON.stringify(data,null,2);w.document.close();
  }catch(err){
   edocLog(rec,{category:"portalPrint",kind:"ewb",environment:isLive?"live":"sandbox",action:"PrintEWBDetail2",actionName:"Official E-Way Bill portal print",ok:false,response:"Request failed: "+(err.message||err)});
   const mixed=location.protocol==="https:"?" (HTTPS page par HTTP endpoint block ho sakta hai)":"";
-  try{w.document.open();w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>E-Way Bill '+esc(rec.ewbNumber||"")+'</title><style>'+PRCSS+'@media print{.noprint{display:none}}</style></head><body><div style="font:11px Arial;color:#b86e00;padding:6px 10px" class="noprint">Official portal print nahi mila ('+esc(err.message||err)+mixed+'). Neeche apna E-Way Bill print signature ke saath hai.</div>'+prEwbHtml(rec,k)+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),600)}catch(e3){try{w.close()}catch(e4){}alert("Official E-Way Bill print fetch nahi ho saka.\n"+(err.message||err))}
+  try{w.document.open();w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(prName(rec,edocEwbNo(rec)))+'</title><style>'+PRCSS+'@media print{.noprint{display:none}}</style></head><body><div style="font:11px Arial;color:#b86e00;padding:6px 10px" class="noprint">Official portal print nahi mila ('+esc(err.message||err)+mixed+'). Neeche apna E-Way Bill print signature ke saath hai.</div>'+prEwbHtml(rec,k)+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),600)}catch(e3){try{w.close()}catch(e4){}alert("Official E-Way Bill print fetch nahi ho saka.\n"+(err.message||err))}
  }
 }
 function ppSet(key,v){const c=comp();if(!c)return;c[key]=v;save()}
@@ -3858,7 +3861,7 @@ function salePrint(rec,k){
  const rows=g.lines.map((l,i)=>`<tr><td>${i+1}</td><td>${esc(lookup("item",l.item))}</td><td>${esc(l.hsn||"")}</td><td>${l.qty} ${esc(l.unit||"")}</td><td>${n2(l.rate)}</td><td>${n2(l.disc||0)}</td><td>${n2(l.t)}</td><td>${l.r}%</td><td>${n2(l.t+l.tx)}</td></tr>`).join("");
  const rd=+rec.round||0,gt=rec.taxable!==undefined?+rec.amount:g.tot;
  const w=window.open("","_blank");if(!w){alert("Please allow pop-ups to print");return}
- w.document.write(`<html><head><title>${K.doc} ${esc(rec.inv||"")}</title><style>body{font-family:Arial,sans-serif;padding:24px;font-size:13px;color:#111}table{border-collapse:collapse;width:100%;margin-top:14px}th,td{border:1px solid #bbb;padding:6px 8px;text-align:left}th{background:#f0f0f0}.r{text-align:right}h2{margin:0}</style></head><body><div style="display:flex;justify-content:space-between"><div><h2>${esc(c.name||"")}</h2><div>${esc(c.address||"")}</div><div>GSTIN: ${esc(c.gstin||"-")}</div></div><div style="text-align:right"><h2>${K.doc}</h2><div>${K.no.replace(".","")}: <b>${esc(rec.inv||"-")}</b></div><div>Date: ${esc(fd(rec.date))}</div></div></div><hr><div><b>${K.bill}:</b> ${esc(pt.name||"-")}<br>GSTIN: ${esc(rec.gstin!==undefined?rec.gstin:(pt.gstin||"-"))||"-"}<br>${K.pos}: ${esc(stName(g.pos)||"-")}</div><table><tr><th>#</th><th>Item</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Disc %</th><th>Taxable</th><th>GST</th><th>Total</th></tr>${rows}</table><table style="width:300px;margin-left:auto">${+rec.invDisc>0&&rec.discMode==="pre"?`<tr><td>Invoice Discount (before GST)</td><td class="r">-${n2(rec.invDisc)}</td></tr>`:""}<tr><td>Taxable Value</td><td class="r">${n2(g.tv)}</td></tr>${g.intra?`<tr><td>CGST</td><td class="r">${n2(g.cg)}</td></tr><tr><td>SGST</td><td class="r">${n2(g.sg)}</td></tr>`:`<tr><td>IGST</td><td class="r">${n2(g.ig)}</td></tr>`}${+rec.postDisc>0?`<tr><td>Less: Invoice Discount</td><td class="r">-${n2(rec.postDisc)}</td></tr>`:""}<tr><td>Round Off</td><td class="r">${n2(rd)}</td></tr><tr><td><b>Grand Total</b></td><td class="r"><b>₹${n2(gt)}</b></td></tr></table>${rec.remark?`<p><b>Narration:</b> ${esc(rec.remark)}</p>`:""}
+ w.document.write(`<html><head><title>${esc(prName(rec))}</title><style>body{font-family:Arial,sans-serif;padding:24px;font-size:13px;color:#111}table{border-collapse:collapse;width:100%;margin-top:14px}th,td{border:1px solid #bbb;padding:6px 8px;text-align:left}th{background:#f0f0f0}.r{text-align:right}h2{margin:0}</style></head><body><div style="display:flex;justify-content:space-between"><div><h2>${esc(c.name||"")}</h2><div>${esc(c.address||"")}</div><div>GSTIN: ${esc(c.gstin||"-")}</div></div><div style="text-align:right"><h2>${K.doc}</h2><div>${K.no.replace(".","")}: <b>${esc(rec.inv||"-")}</b></div><div>Date: ${esc(fd(rec.date))}</div></div></div><hr><div><b>${K.bill}:</b> ${esc(pt.name||"-")}<br>GSTIN: ${esc(rec.gstin!==undefined?rec.gstin:(pt.gstin||"-"))||"-"}<br>${K.pos}: ${esc(stName(g.pos)||"-")}</div><table><tr><th>#</th><th>Item</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Disc %</th><th>Taxable</th><th>GST</th><th>Total</th></tr>${rows}</table><table style="width:300px;margin-left:auto">${+rec.invDisc>0&&rec.discMode==="pre"?`<tr><td>Invoice Discount (before GST)</td><td class="r">-${n2(rec.invDisc)}</td></tr>`:""}<tr><td>Taxable Value</td><td class="r">${n2(g.tv)}</td></tr>${g.intra?`<tr><td>CGST</td><td class="r">${n2(g.cg)}</td></tr><tr><td>SGST</td><td class="r">${n2(g.sg)}</td></tr>`:`<tr><td>IGST</td><td class="r">${n2(g.ig)}</td></tr>`}${+rec.postDisc>0?`<tr><td>Less: Invoice Discount</td><td class="r">-${n2(rec.postDisc)}</td></tr>`:""}<tr><td>Round Off</td><td class="r">${n2(rd)}</td></tr><tr><td><b>Grand Total</b></td><td class="r"><b>₹${n2(gt)}</b></td></tr></table>${rec.remark?`<p><b>Narration:</b> ${esc(rec.remark)}</p>`:""}
 </body></html>`);
  w.document.close();w.focus();setTimeout(()=>w.print(),300);
 }
