@@ -4722,5 +4722,29 @@ cloudInit();
  addBoxes();
 })();
 </script>
+<script>
+/* ===== Shortcut keys bracket me dikhana ===== */
+(function(){
+ const K={sale:"Ctrl+S",salereturn:"Ctrl+S→R",purchase:"Ctrl+P",purchasereturn:"Ctrl+P→R",payment:"Ctrl+P→M",receipt:"Ctrl+R",journal:"Ctrl+J",
+  einvlive:"Ctrl/Alt+E→L",einvsand:"Ctrl/Alt+E→S",ewblive:"Ctrl/Alt+E→W→L",ewbsand:"Ctrl/Alt+E→W→S",
+  daybook:"Ctrl+D",ledger:"Ctrl/Alt+L",itemledger:"Ctrl+I",cashbook:"Alt+C",bankbook:"Alt+B",journalbook:"Alt+J",journalregister:"Alt+J",
+  saleregister:"Alt+S",purchaseregister:"Alt+P",salereturnregister:"Alt+S→R",purchasereturnregister:"Alt+P→R",receiptregister:"Alt+R→R",paymentregister:"Alt+P→M",
+  recv:"Alt+O→R",pay:"Alt+O→P",stockstatus:"Alt+S→S"};
+ function tag(el,key){
+  if(!key||el.querySelector(".kbd"))return;
+  const s=document.createElement("span");s.className="kbd";s.textContent=" ("+key+")";
+  s.style.cssText="font-size:10.5px;opacity:.7;margin-left:4px;white-space:nowrap;width:auto";
+  el.appendChild(s);
+ }
+ function mark(){
+  document.querySelectorAll("#nav a[data-k]").forEach(a=>tag(a,K[a.dataset.k]));
+  document.querySelectorAll(".rtabs button").forEach(b=>{const m=(b.getAttribute("onclick")||"").match(/regTab\('(\w+)'\)/);if(m)tag(b,K[m[1]])});
+  document.querySelectorAll("button").forEach(b=>{const t=b.textContent.trim();
+   if(/^\W*Save\b/i.test(t)&&!/F2/.test(t)&&!b.disabled)tag(b,"F2")});
+ }
+ new MutationObserver(mark).observe(document.body,{childList:true,subtree:true});
+ mark();
+})();
+</script>
 </body>
 </html>
