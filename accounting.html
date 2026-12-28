@@ -4645,5 +4645,82 @@ cloudInit();
  window.addEventListener('resize',()=>{if(window.innerWidth>820)closeMenu()});
 })();
 </script>
+<script>
+/* ===== Bulk Print / Save: Sale, Purchase, Returns (list + register) ===== */
+(function(){
+ const sel=new Set();
+ const list=document.getElementById("list");if(!list)return;
+ function rowKey(tr){
+  for(const el of tr.querySelectorAll("[onclick]")){
+   const s=el.getAttribute("onclick");let m;
+   if(m=s.match(/regOpen\('(\w+)','([^']+)'/))return m[1]+"|"+m[2];
+   if(m=s.match(/(?:salePrintId|openSale)\('([^']+)'/))return cur+"|"+m[1];
+  }
+  return null;
+ }
+ const boxes=()=>[...list.querySelectorAll("input.blk")];
+ function count(){
+  const b=boxes(),n=b.filter(x=>x.checked).length,c=list.querySelector("#blkN"),a=list.querySelector("input.blkAll");
+  if(c)c.textContent=n+" bill selected";
+  if(a)a.checked=b.length>0&&n===b.length;
+ }
+ function addBoxes(){
+  list.querySelectorAll("table").forEach(t=>{
+   if(t.dataset.blk)return;
+   const trs=[...t.rows],keys=trs.map(rowKey);
+   if(!keys.some(Boolean))return;
+   t.dataset.blk=1;
+   trs.forEach((tr,i)=>{
+    const head=i===0,c=document.createElement(head?"th":"td");c.style.width="34px";
+    if(head||keys[i]){
+     const x=document.createElement("input");x.type="checkbox";x.style.cssText="width:17px;height:17px;cursor:pointer";
+     x.title=head?"Sabhi select karein":"Bill select karein";
+     if(head){x.className="blkAll";x.onchange=()=>{boxes().forEach(b=>{b.checked=x.checked;x.checked?sel.add(b.value):sel.delete(b.value)});count()}}
+     else{x.className="blk";x.value=keys[i];x.checked=sel.has(keys[i]);x.onchange=()=>{x.checked?sel.add(x.value):sel.delete(x.value);count()}}
+     c.appendChild(x);
+    }
+    tr.insertBefore(c,tr.firstChild);
+   });
+   const bar=document.createElement("div");
+   bar.style.cssText="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 10px";
+   bar.innerHTML='<b id="blkN"></b><select id="blkCopy" style="width:auto"><option>Original Copy</option><option>Duplicate Copy</option><option>Triplicate Copy</option><option value="all">All 3 copies</option></select><button type="button" class="e" data-m="print">🖨 Bulk Print / PDF Save</button><button type="button" class="e" data-m="file">💾 Bulk File Save (HTML)</button><small>Sale copy option sirf Sale/Return bills par lagta hai</small>';
+   bar.querySelectorAll("button").forEach(b=>b.onclick=()=>run(b.dataset.m));
+   t.parentNode.insertBefore(bar,t);
+   count();
+  });
+ }
+ function billHtml(k,id,copy){
+  const src=DB[k].find(x=>x.id===id);if(!src)return "";
+  const rec=Object.assign({},src);
+  if(k==="purchase"){
+   /* purchasePrint ka HTML window kholne ke bajay yahin pakad lete hain */
+   const real=window.prOpen;let out="";
+   try{window.prOpen=(t,h)=>{out=h};purchasePrint(rec,k)}finally{window.prOpen=real}
+   return out;
+  }
+  if(k==="sale"){const sd=EDOC_SEED[((comp()||{}).gstin||"")+"|"+(rec.inv||"")];if(sd&&!rec.irn)Object.assign(rec,sd)}
+  if(!rec.inv)rec.inv=docNo(k,src);
+  return prCopies(copy).map(cp=>{
+   const h=prEinvHtml(rec,k,cp);
+   return k==="purchasereturn"?h.replace("TAX INVOICE","DEBIT NOTE"):h;
+  }).join("");
+ }
+ function run(mode){
+  const ids=boxes().filter(x=>x.checked).map(x=>x.value);
+  if(!ids.length){alert("Pehle kam se kam ek bill select karein");return}
+  const copy=list.querySelector("#blkCopy").value;
+  let body="";
+  try{body=ids.map(v=>{const [k,id]=v.split("|");return billHtml(k,id,copy)}).join("\n")}
+  catch(e){alert("Print banane me error: "+e.message);return}
+  const title="Bills_"+ids.length+"_"+new Date().toISOString().slice(0,10);
+  if(mode==="print"){prOpen(title,body);return}
+  const doc='<!doctype html><html><head><meta charset="utf-8"><title>'+title+'</title><style>'+PRCSS+'</style></head><body>'+body+'</body></html>';
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([doc],{type:"text/html"}));a.download=title+".html";
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ }
+ new MutationObserver(addBoxes).observe(list,{childList:true,subtree:true});
+ addBoxes();
+})();
+</script>
 </body>
 </html>
