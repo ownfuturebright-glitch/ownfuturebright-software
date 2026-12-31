@@ -331,26 +331,26 @@ function cloudGate(show){const g=$("cloudGate");if(g)g.style.display=show?"flex"
 function cloudSnapshot(){const x=JSON.parse(bkJson());x.db.settings=x.db.settings||{};if(DB.settings&&DB.settings.api)x.db.settings.api=DB.settings.api;return x.db}
 function cloudNormalize(o){o=o&&typeof o==="object"?o:{};Object.keys(M).forEach(k=>{if(!Array.isArray(o[k]))o[k]=[]});o.users=Array.isArray(o.users)?o.users:[];o.settings=o.settings||{};return o}
 const cloudHasData=()=>Object.keys(M).some(k=>Array.isArray(DB[k])&&DB[k].length);
-async function ghApi(path,opt={},accept="application/vnd.github.object+json"){return fetch("https://api.github.com/repos/"+gh.repo+path,{...opt,cache:"no-store",headers:{Authorization:"Bearer "+gh.token,Accept:accept}})}
-async function ghFail(r){const j=await r.json().catch(()=>({}));const e=new Error("GitHub "+r.status+": "+(j.message||"error"));e.status=r.status;return e}
-async function ghMeta(){const r=await ghApi("/contents/"+GH_FILE);if(r.status===404)return null;if(!r.ok)throw await ghFail(r);return r.json()}
-async function ghRead(meta){const r=await ghApi("/git/blobs/"+meta.sha,{},"application/vnd.github.raw+json");if(!r.ok)throw await ghFail(r);return JSON.parse(await r.text())}
+async function syApi(path,opt={},accept="application/vnd.github.object+json"){return fetch("https://api.github.com/repos/"+gh.repo+path,{...opt,cache:"no-store",headers:{Authorization:"Bearer "+gh.token,Accept:accept}})}
+async function syFail(r){const j=await r.json().catch(()=>({}));const e=new Error("GitHub "+r.status+": "+(j.message||"error"));e.status=r.status;return e}
+async function syMeta(){const r=await syApi("/contents/"+GH_FILE);if(r.status===404)return null;if(!r.ok)throw await syFail(r);return r.json()}
+async function syRead(meta){const r=await syApi("/git/blobs/"+meta.sha,{},"application/vnd.github.raw+json");if(!r.ok)throw await syFail(r);return JSON.parse(await r.text())}
 function b64(text){const u=new TextEncoder().encode(text);let t="";for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)}
-async function ghWrite(sha){const rev=cloudRev;const r=await ghApi("/contents/"+GH_FILE,{method:"PUT",body:JSON.stringify({message:"sync "+new Date().toISOString(),content:b64(JSON.stringify(cloudSnapshot())),...(sha?{sha}:{})})});if(!r.ok)throw await ghFail(r);ls("gh_sha",(await r.json()).content.sha);if(rev===cloudRev)ls("gh_dirty","0");else setTimeout(cloudPush,900);cloudMessage("GitHub पर save हो गया ✔")}
+async function syWrite(sha){const rev=cloudRev;const r=await syApi("/contents/"+GH_FILE,{method:"PUT",body:JSON.stringify({message:"sync "+new Date().toISOString(),content:b64(JSON.stringify(cloudSnapshot())),...(sha?{sha}:{})})});if(!r.ok)throw await syFail(r);ls("gh_sha",(await r.json()).content.sha);if(rev===cloudRev)ls("gh_dirty","0");else setTimeout(cloudPush,900);cloudMessage("GitHub पर save हो गया ✔")}
 function cloudApply(obj,sha){const api=DB.settings&&DB.settings.api;if(cloudHasData())ls("acc_db_before_sync",JSON.stringify(DB));DB=cloudNormalize(obj);if(!DB.settings.api&&api)DB.settings.api=api;ls("acc_db",JSON.stringify(DB));ls("gh_sha",sha);ls("gh_dirty","0");render();cloudMessage("GitHub से data load हो गया ✔")}
 /* Local और GitHub का मिलान */
 async function cloudSync(){
  if(!gh||cloudBusy)return;cloudBusy=true;
  try{
-  const meta=await ghMeta(),base=ls("gh_sha"),dirty=ls("gh_dirty")==="1";
-  if(!meta){if(!cloudHasData()&&!confirm("इस device पर कोई data नहीं है। क्या GitHub पर खाली data file बनानी है?\n(पुराना data जिस computer में है, वहाँ पहले connect करें।)"))return;await ghWrite()}
-  else if(meta.sha===base){if(dirty)await ghWrite(base)}
-  else if((!base&&!cloudHasData())||(base&&!dirty))cloudApply(await ghRead(meta),meta.sha);
+  const meta=await syMeta(),base=ls("gh_sha"),dirty=ls("gh_dirty")==="1";
+  if(!meta){if(!cloudHasData()&&!confirm("इस device पर कोई data नहीं है। क्या GitHub पर खाली data file बनानी है?\n(पुराना data जिस computer में है, वहाँ पहले connect करें।)"))return;await syWrite()}
+  else if(meta.sha===base){if(dirty)await syWrite(base)}
+  else if((!base&&!cloudHasData())||(base&&!dirty))cloudApply(await syRead(meta),meta.sha);
   else{
    if(document.querySelector("dialog[open]"))return;
-   const remote=await ghRead(meta);
+   const remote=await syRead(meta);
    if(confirm("⚠ GitHub और इस device का data अलग है।\n\nOK = GitHub वाला data लें (इस device का data backup file में download होगा)\nCancel = अगला विकल्प")){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bkJson()],{type:"application/json"}));a.download="local-backup-"+Date.now()+".json";a.click();cloudApply(remote,meta.sha)}
-   else if(confirm("इस device का data GitHub पर लिखें? GitHub वाला data बदल जाएगा (पुराना repo की history में रहेगा)।"))await ghWrite(meta.sha);
+   else if(confirm("इस device का data GitHub पर लिखें? GitHub वाला data बदल जाएगा (पुराना repo की history में रहेगा)।"))await syWrite(meta.sha);
    else{cloudReady=false;cloudMessage("Sync रुका हुआ है। दोबारा connect करने के लिए यहाँ click करें।",true)}
   }
  }catch(e){cloudMessage("Sync error: "+e.message+(e.status===401?" (token गलत या expire)":""),true);throw e}
@@ -359,7 +359,7 @@ async function cloudSync(){
 function cloudQueue(){cloudRev++;ls("gh_dirty","1");if(!cloudReady)return;clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudPush,3000)}
 async function cloudPush(){if(!cloudReady)return;if(cloudBusy){cloudTimer=setTimeout(cloudPush,1500);return}cloudSync().catch(()=>{})}
 async function cloudConnect(){
- const r=await ghApi("");if(!r.ok)throw await ghFail(r);
+ const r=await syApi("");if(!r.ok)throw await syFail(r);
  if(!(await r.json()).private)throw new Error("यह repo Public है। Data के लिए Private repo ही इस्तेमाल करें।");
  cloudReady=true;await cloudSync();cloudGate(false);
  clearInterval(cloudPolling);cloudPolling=setInterval(()=>{if(!document.hidden&&!document.querySelector("dialog[open]"))cloudPush()},30000)
@@ -1630,6 +1630,7 @@ function bkpLoad(f){
  const rd=new FileReader();
  rd.onload=()=>{let j;try{j=JSON.parse(rd.result)}catch(x){alert("This file is not valid JSON");return}
   if(j&&j.app==="ownfuturebright"&&j.storage){obfImport(j.storage);return}
+  if(Array.isArray(j))j=j[0];if(j&&j.data){j=typeof j.data==="string"?JSON.parse(j.data):j.data}
   const d=j&&j.db?j.db:j;
   if(!d||!Object.keys(M).some(k=>Array.isArray(d[k]))){alert("The format of this file does not match this app. Use 'Create structure file' below to export the structure of the file.");return}
   if(!confirm("This will replace the current data with the backup data. Are you sure you want to restore?"))return;
