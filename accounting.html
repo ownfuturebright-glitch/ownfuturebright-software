@@ -285,7 +285,7 @@ dialog{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow:aut
   <div id="extra"></div>
   <div class="card" id="list"></div>
 </main>
-<div id="cloudGate" class="cloudov"><div class="cloudbox"><div style="font-size:32px">☁️</div><h2>GitHub Data Sync</h2><p>Data आपकी private GitHub repo में save होगा। Token सिर्फ इस browser में रहता है।</p><label>Private repo</label><input id="ghRepo" placeholder="username/accounting-data"><label>Fine-grained token</label><input id="ghToken" type="password" autocomplete="off" placeholder="github_pat_..."><button id="cloudLoginBtn" type="button" onclick="cloudLogin()">Connect &amp; Sync</button><button type="button" onclick="cloudGate(false)">बिना sync के खोलें</button><div id="cloudError" class="clouderr"></div><div id="cloudStatus" class="cloudstatus"></div></div></div>
+<div id="cloudGate" class="cloudov"><div class="cloudbox"><div style="font-size:32px">☁️</div><h2>GitHub Data Sync</h2><p>Data आपकी private GitHub repo में save होगा। Token सिर्फ इस browser में रहता है।</p><form onsubmit="event.preventDefault();cloudLogin()"><label>Private repo</label><input id="ghRepo" name="username" autocomplete="username" placeholder="username/accounting-data"><label>Fine-grained token</label><input id="ghToken" name="password" type="password" autocomplete="current-password" placeholder="github_pat_..."><button id="cloudLoginBtn" type="submit">Connect &amp; Sync</button></form><button type="button" onclick="cloudGate(false)">बिना sync के खोलें</button><div id="cloudError" class="clouderr"></div><div id="cloudStatus" class="cloudstatus"></div></div></div>
 <dialog id="pdlg" style="width:min(520px,94vw)"></dialog><dialog id="dlg"><h3 id="dt"></h3><div id="frm"></div><div class="btns"><button class="g" id="cx">Cancel</button><button id="sv">Save</button></div></dialog>
 
 <script>
@@ -370,7 +370,7 @@ async function cloudLogin(){
  const b=$("cloudLoginBtn");b.disabled=true;b.textContent="Connecting...";
  if(repo!==ls("gh_repo"))ls("gh_sha","");
  gh={repo,token};
- try{await cloudConnect();ls("gh_repo",repo);ls("gh_token",token)}
+ try{await cloudConnect();ls("gh_repo",repo);ls("gh_token",token);if(window.PasswordCredential)navigator.credentials.store(new PasswordCredential({id:repo,password:token,name:"Accounting GitHub token"})).catch(()=>{})}
  catch(e){cloudReady=false;cloudMessage(e.message,true)}finally{b.disabled=false;b.textContent="Connect & Sync"}
 }
 async function cloudInit(){
