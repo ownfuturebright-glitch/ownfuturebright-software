@@ -1781,7 +1781,7 @@ async function bkTick(){if(BK.state==="ready")await bkWrite();if(GD.tok)await gd
 setInterval(bkTick,10*60*1000);
 /* ===== GitHub backup (private repo + fine-grained token) ===== */
 const GH={tok:"",repo:"",ok:false,last:"",err:"",hash:"",busy:false,path:"backup/accounts_backup_latest.json"};
-try{GH.tok=localStorage.getItem("acc_gh_tok")||"";GH.repo=localStorage.getItem("acc_gh_repo")||"";GH.ok=localStorage.getItem("acc_gh_ok")==="1";GH.last=localStorage.getItem("acc_gh_last")||"";GH.hash=localStorage.getItem("acc_gh_hash")||""}catch(e){}
+try{GH.tok=localStorage.getItem("acc_gh_tok")||"";GH.repo=localStorage.getItem("acc_gh_repo")||"ownfuturebright-glitch/software-backup";GH.ok=localStorage.getItem("acc_gh_ok")==="1";GH.last=localStorage.getItem("acc_gh_last")||"";GH.hash=localStorage.getItem("acc_gh_hash")||""}catch(e){}
 const ghReady=()=>!!(GH.tok&&GH.repo&&GH.ok);
 const ghHash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return String(h>>>0)+":"+s.length};
 const ghB64=s=>{const b=new TextEncoder().encode(s);let o="";for(let i=0;i<b.length;i+=32768)o+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(o)};
