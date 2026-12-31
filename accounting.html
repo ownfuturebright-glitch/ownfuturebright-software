@@ -285,9 +285,10 @@ dialog{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow:aut
   <div id="extra"></div>
   <div class="card" id="list"></div>
 </main>
-<div id="cloudGate" class="cloudov"><div class="cloudbox"><div style="font-size:32px">☁️</div><h2>GitHub Data Sync</h2><p>Data आपकी private GitHub repo में save होगा। Token सिर्फ इस browser में रहता है।</p><form onsubmit="event.preventDefault();cloudLogin()"><label>Private repo</label><input id="ghRepo" name="username" autocomplete="username" placeholder="username/accounting-data"><label>Fine-grained token</label><input id="ghToken" name="password" type="password" autocomplete="current-password" placeholder="github_pat_..."><button id="cloudLoginBtn" type="submit">Connect &amp; Sync</button></form><button type="button" onclick="cloudGate(false)">बिना sync के खोलें</button><div id="cloudError" class="clouderr"></div><div id="cloudStatus" class="cloudstatus"></div></div></div>
+<div id="cloudGate" class="cloudov"><div class="cloudbox"><div style="font-size:32px">☁️</div><h2>GitHub Data Sync</h2><p>Data आपकी private GitHub repo में save होगा। Token सिर्फ इस browser में रहता है।</p><form onsubmit="event.preventDefault();cloudLogin()"><label>Private repo</label><input id="ghRepo" name="username" autocomplete="username" placeholder="username/accounting-data"><label>Fine-grained token</label><input id="ghToken" name="password" type="password" autocomplete="current-password" placeholder="github_pat_..."><div id="lkBox" style="display:none"><label>या lock password</label><input id="lkOpen" type="password"></div><button id="cloudLoginBtn" type="submit">Connect &amp; Sync</button></form><button type="button" onclick="cloudGate(false)">बिना sync के खोलें</button><details><summary>Token lock file बनाएँ (एक बार)</summary><label>Token</label><input id="lkTok" type="password" autocomplete="off"><label>नया lock password</label><input id="lkPass" type="password" autocomplete="new-password"><button type="button" onclick="lockMake()">ghlock.js बनाएँ</button></details><div id="cloudError" class="clouderr"></div><div id="cloudStatus" class="cloudstatus"></div></div></div>
 <dialog id="pdlg" style="width:min(520px,94vw)"></dialog><dialog id="dlg"><h3 id="dt"></h3><div id="frm"></div><div class="btns"><button class="g" id="cx">Cancel</button><button id="sv">Save</button></div></dialog>
 
+<script src="ghlock.js"></script>
 <script>
 const UNITS=["Nos","Pcs","Kg","Gm","Ltr","Box","Mtr","Dozen"];
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
@@ -364,16 +365,33 @@ async function cloudConnect(){
  cloudReady=true;await cloudSync();cloudGate(false);
  clearInterval(cloudPolling);cloudPolling=setInterval(()=>{if(!document.hidden&&!document.querySelector("dialog[open]"))cloudPush()},30000)
 }
+/* ===== Token lock: ghlock.js में सिर्फ encrypted token ===== */
+const enc64=a=>btoa(String.fromCharCode(...new Uint8Array(a))),dec64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function lockKey(pass,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:600000,hash:"SHA-256"},k,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
+async function lockMake(){
+ const tok=$("lkTok").value.trim(),pass=$("lkPass").value;
+ if(!tok.startsWith("github_pat_")){cloudMessage("सही token paste करें।",true);return}
+ if(pass.length<16){cloudMessage("Password कम से कम 16 अक्षर का रखें (4-5 अलग शब्द)।",true);return}
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const data=await crypto.subtle.encrypt({name:"AES-GCM",iv},await lockKey(pass,salt),new TextEncoder().encode(tok));
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["window.GH_LOCK="+JSON.stringify({s:enc64(salt),i:enc64(iv),d:enc64(data)})+";\n"],{type:"text/javascript"}));a.download="ghlock.js";a.click();
+ $("lkTok").value=$("lkPass").value="";cloudMessage("ghlock.js download हो गई। इसे accounting.html के साथ upload करें।")
+}
+async function lockOpen(pass){const L=window.GH_LOCK;try{return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:dec64(L.i)},await lockKey(pass,dec64(L.s)),dec64(L.d)))}catch(e){throw new Error("Password गलत है।")}}
+/* Sync चालू होने के बाद ही Auto Backup की detail भरें */
+function backupFill(){if(typeof GH==="undefined"||GH.tok)return;GH.repo=GH.repo||gh.repo.split("/")[0]+"/software-backup";GH.tok=gh.token;lsSet("acc_gh_repo",GH.repo);lsSet("acc_gh_tok",GH.tok);ghConnect()}
 async function cloudLogin(){
  const repo=$("ghRepo").value.trim().replace(/^https:\/\/github\.com\//,"").replace(/\/$/,""),token=$("ghToken").value.trim()||ls("gh_token");
+ if(!token&&window.GH_LOCK&&$("lkOpen").value){try{token=await lockOpen($("lkOpen").value)}catch(e){cloudMessage(e.message,true);return}}
  if(!repo.includes("/")||!token){cloudMessage("Repo (username/repo-name) और Token भरें।",true);return}
  const b=$("cloudLoginBtn");b.disabled=true;b.textContent="Connecting...";
  if(repo!==ls("gh_repo"))ls("gh_sha","");
  gh={repo,token};
- try{await cloudConnect();ls("gh_repo",repo);ls("gh_token",token);if(window.PasswordCredential)navigator.credentials.store(new PasswordCredential({id:repo,password:token,name:"Accounting GitHub token"})).catch(()=>{})}
+ try{await cloudConnect();ls("gh_repo",repo);ls("gh_token",token);if(window.GH_LOCK&&cloudReady)setTimeout(backupFill,0);if(window.PasswordCredential)navigator.credentials.store(new PasswordCredential({id:repo,password:token,name:"Accounting GitHub token"})).catch(()=>{})}
  catch(e){cloudReady=false;cloudMessage(e.message,true)}finally{b.disabled=false;b.textContent="Connect & Sync"}
 }
 async function cloudInit(){
+ if(window.GH_LOCK)$("lkBox").style.display="block";
  const repo=ls("gh_repo"),token=ls("gh_token");$("ghRepo").value=repo||"ownfuturebright-glitch/accounting-data";
  if(!repo||!token){cloudGate(true);return}
  gh={repo,token};cloudGate(false);
