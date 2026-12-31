@@ -285,10 +285,9 @@ dialog{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow:aut
   <div id="extra"></div>
   <div class="card" id="list"></div>
 </main>
-<div id="cloudGate" class="cloudov"><div class="cloudbox"><div style="font-size:32px">☁️</div><h2>Accounting Central Database</h2><p>अपने accounting data को कंप्यूटर और मोबाइल पर सुरक्षित रूप से इस्तेमाल करने के लिए अपने Supabase account से login करें।</p><label>Email</label><input id="cloudEmail" type="email" autocomplete="username" placeholder="Your registered email"><label>Password</label><input id="cloudPassword" type="password" autocomplete="current-password" placeholder="Supabase user password"><button id="cloudLoginBtn" type="button" onclick="cloudLogin()">Login & Sync Data</button><div id="cloudError" class="clouderr"></div><div id="cloudStatus" class="cloudstatus"></div></div></div>
+<div id="cloudGate" class="cloudov"><div class="cloudbox"><div style="font-size:32px">☁️</div><h2>GitHub Data Sync</h2><p>Data आपकी private GitHub repo में save होगा। Token सिर्फ इस browser में रहता है।</p><label>Private repo</label><input id="ghRepo" placeholder="username/accounting-data"><label>Fine-grained token</label><input id="ghToken" type="password" autocomplete="off" placeholder="github_pat_..."><button id="cloudLoginBtn" type="button" onclick="cloudLogin()">Connect &amp; Sync</button><button type="button" onclick="cloudGate(false)">बिना sync के खोलें</button><div id="cloudError" class="clouderr"></div><div id="cloudStatus" class="cloudstatus"></div></div></div>
 <dialog id="pdlg" style="width:min(520px,94vw)"></dialog><dialog id="dlg"><h3 id="dt"></h3><div id="frm"></div><div class="btns"><button class="g" id="cx">Cancel</button><button id="sv">Save</button></div></dialog>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const UNITS=["Nos","Pcs","Kg","Gm","Ltr","Box","Mtr","Dozen"];
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
@@ -323,56 +322,64 @@ try{DB=JSON.parse(localStorage.getItem("acc_db")||"{}")}catch(e){DB={}}
 Object.keys(M).forEach(k=>DB[k]=DB[k]||[]);
 hsnFixAll();
 const save=()=>{hsnFixAll();try{localStorage.setItem("acc_db",JSON.stringify(DB))}catch(e){}bkAuto();cloudQueue()};
-/* ===== Supabase central database ===== */
-const CLOUD_URL="https://kgkvyusqnrdgdfzgunvq.supabase.co";
-const CLOUD_KEY="sb_publishable_hHo5LfAoIDXKcSp1_5pHKg_JPvJgkGX";
-let cloudClient=null,cloudUser=null,cloudReady=false,cloudDirty=false,cloudTimer=null,cloudStamp="",cloudPolling=null;
-function cloudMessage(msg,isError=false){const e=$("cloudError"),st=$("cloudStatus");if(e)e.textContent=isError?msg:"";if(st)st.textContent=isError?"":msg}
+/* ===== GitHub private repo sync ===== */
+const GH_FILE="accounting-data.json";
+let gh=null,cloudReady=false,cloudTimer=null,cloudPolling=null,cloudBusy=false,cloudRev=0;
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){}return""};
+function cloudMessage(msg,isError=false){const e=$("cloudError"),st=$("cloudStatus");if(e)e.textContent=isError?msg:"";if(st)st.textContent=isError?"":msg;let t=$("ghBar");if(!t){t=document.createElement("div");t.id="ghBar";t.style.cssText="position:fixed;right:8px;bottom:8px;z-index:99999;padding:5px 10px;border-radius:6px;font-size:12px;color:#fff;max-width:80vw;cursor:pointer";t.title="Sync settings";t.onclick=()=>cloudGate(true);document.body.appendChild(t)}t.style.background=isError?"#b91c1c":"#166534";t.textContent=msg}
 function cloudGate(show){const g=$("cloudGate");if(g)g.style.display=show?"flex":"none"}
 function cloudSnapshot(){const x=JSON.parse(bkJson());x.db.settings=x.db.settings||{};if(DB.settings&&DB.settings.api)x.db.settings.api=DB.settings.api;return x.db}
-function cloudStoreLocal(){try{localStorage.setItem("acc_db",JSON.stringify(DB))}catch(e){}}
-function cloudNormalize(obj){obj=obj&&typeof obj==="object"?obj:{};Object.keys(M).forEach(k=>{if(!Array.isArray(obj[k]))obj[k]=[]});obj.users=Array.isArray(obj.users)?obj.users:[];obj.settings=obj.settings||{};return obj}
-async function cloudLoadRow(){
- const {data,error}=await cloudClient.from("accounting_data").select("data,updated_at").eq("user_id",cloudUser.id).maybeSingle();
- if(error)throw error;
- if(!data){
-  const initial=cloudSnapshot();
-  const {data:created,error:insErr}=await cloudClient.from("accounting_data").insert({user_id:cloudUser.id,data:initial}).select("updated_at").single();
-  if(insErr){if(insErr.code==="23505")return cloudLoadRow();throw insErr}
-  cloudStamp=created.updated_at||"";cloudReady=true;cloudDirty=false;cloudMessage("पुराना data पहली बार central database में सुरक्षित हो गया।");
- }else{
-  const localApi=DB.settings&&DB.settings.api;
-  DB=cloudNormalize(data.data);
-  let pushApi=false;
-  if(!DB.settings.api&&localApi){DB.settings.api=localApi;pushApi=true}
-  cloudStoreLocal();cloudStamp=data.updated_at||"";cloudReady=true;cloudDirty=false;if(pushApi)setTimeout(cloudQueue,500);cloudMessage("Central database से data sync हो गया।");
- }
- render();
+function cloudNormalize(o){o=o&&typeof o==="object"?o:{};Object.keys(M).forEach(k=>{if(!Array.isArray(o[k]))o[k]=[]});o.users=Array.isArray(o.users)?o.users:[];o.settings=o.settings||{};return o}
+const cloudHasData=()=>Object.keys(M).some(k=>Array.isArray(DB[k])&&DB[k].length);
+async function ghApi(path,opt={},accept="application/vnd.github.object+json"){return fetch("https://api.github.com/repos/"+gh.repo+path,{...opt,cache:"no-store",headers:{Authorization:"Bearer "+gh.token,Accept:accept}})}
+async function ghFail(r){const j=await r.json().catch(()=>({}));const e=new Error("GitHub "+r.status+": "+(j.message||"error"));e.status=r.status;return e}
+async function ghMeta(){const r=await ghApi("/contents/"+GH_FILE);if(r.status===404)return null;if(!r.ok)throw await ghFail(r);return r.json()}
+async function ghRead(meta){const r=await ghApi("/git/blobs/"+meta.sha,{},"application/vnd.github.raw+json");if(!r.ok)throw await ghFail(r);return JSON.parse(await r.text())}
+function b64(text){const u=new TextEncoder().encode(text);let t="";for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)}
+async function ghWrite(sha){const rev=cloudRev;const r=await ghApi("/contents/"+GH_FILE,{method:"PUT",body:JSON.stringify({message:"sync "+new Date().toISOString(),content:b64(JSON.stringify(cloudSnapshot())),...(sha?{sha}:{})})});if(!r.ok)throw await ghFail(r);ls("gh_sha",(await r.json()).content.sha);if(rev===cloudRev)ls("gh_dirty","0");else setTimeout(cloudPush,900);cloudMessage("GitHub पर save हो गया ✔")}
+function cloudApply(obj,sha){const api=DB.settings&&DB.settings.api;if(cloudHasData())ls("acc_db_before_sync",JSON.stringify(DB));DB=cloudNormalize(obj);if(!DB.settings.api&&api)DB.settings.api=api;ls("acc_db",JSON.stringify(DB));ls("gh_sha",sha);ls("gh_dirty","0");render();cloudMessage("GitHub से data load हो गया ✔")}
+/* Local और GitHub का मिलान */
+async function cloudSync(){
+ if(!gh||cloudBusy)return;cloudBusy=true;
+ try{
+  const meta=await ghMeta(),base=ls("gh_sha"),dirty=ls("gh_dirty")==="1";
+  if(!meta){if(!cloudHasData()&&!confirm("इस device पर कोई data नहीं है। क्या GitHub पर खाली data file बनानी है?\n(पुराना data जिस computer में है, वहाँ पहले connect करें।)"))return;await ghWrite()}
+  else if(meta.sha===base){if(dirty)await ghWrite(base)}
+  else if((!base&&!cloudHasData())||(base&&!dirty))cloudApply(await ghRead(meta),meta.sha);
+  else{
+   if(document.querySelector("dialog[open]"))return;
+   const remote=await ghRead(meta);
+   if(confirm("⚠ GitHub और इस device का data अलग है।\n\nOK = GitHub वाला data लें (इस device का data backup file में download होगा)\nCancel = अगला विकल्प")){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bkJson()],{type:"application/json"}));a.download="local-backup-"+Date.now()+".json";a.click();cloudApply(remote,meta.sha)}
+   else if(confirm("इस device का data GitHub पर लिखें? GitHub वाला data बदल जाएगा (पुराना repo की history में रहेगा)।"))await ghWrite(meta.sha);
+   else{cloudReady=false;cloudMessage("Sync रुका हुआ है। दोबारा connect करने के लिए यहाँ click करें।",true)}
+  }
+ }catch(e){cloudMessage("Sync error: "+e.message+(e.status===401?" (token गलत या expire)":""),true);throw e}
+ finally{cloudBusy=false}
+}
+function cloudQueue(){cloudRev++;ls("gh_dirty","1");if(!cloudReady)return;clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudPush,3000)}
+async function cloudPush(){if(!cloudReady)return;if(cloudBusy){cloudTimer=setTimeout(cloudPush,1500);return}cloudSync().catch(()=>{})}
+async function cloudConnect(){
+ const r=await ghApi("");if(!r.ok)throw await ghFail(r);
+ if(!(await r.json()).private)throw new Error("यह repo Public है। Data के लिए Private repo ही इस्तेमाल करें।");
+ cloudReady=true;await cloudSync();cloudGate(false);
+ clearInterval(cloudPolling);cloudPolling=setInterval(()=>{if(!document.hidden&&!document.querySelector("dialog[open]"))cloudPush()},30000)
 }
 async function cloudLogin(){
- const email=$("cloudEmail").value.trim(),password=$("cloudPassword").value;
- if(!email||!password){cloudMessage("Email और Password दोनों भरें।",true);return}
- const b=$("cloudLoginBtn");b.disabled=true;b.textContent="Connecting...";cloudMessage("Supabase से कनेक्ट हो रहा है...");
- try{const {data,error}=await cloudClient.auth.signInWithPassword({email,password});if(error)throw error;cloudUser=data.user;if(!cloudUser)throw new Error("Login user नहीं मिला।");await cloudLoadRow();cloudGate(false);cloudStartPolling()}
- catch(e){cloudMessage(e.message||"Login failed",true)}finally{b.disabled=false;b.textContent="Login & Sync Data"}
+ const repo=$("ghRepo").value.trim().replace(/^https:\/\/github\.com\//,"").replace(/\/$/,""),token=$("ghToken").value.trim()||ls("gh_token");
+ if(!repo.includes("/")||!token){cloudMessage("Repo (username/repo-name) और Token भरें।",true);return}
+ const b=$("cloudLoginBtn");b.disabled=true;b.textContent="Connecting...";
+ if(repo!==ls("gh_repo"))ls("gh_sha","");
+ gh={repo,token};
+ try{await cloudConnect();ls("gh_repo",repo);ls("gh_token",token)}
+ catch(e){cloudReady=false;cloudMessage(e.message,true)}finally{b.disabled=false;b.textContent="Connect & Sync"}
 }
-function cloudQueue(){if(!cloudReady||!cloudUser||!cloudClient)return;cloudDirty=true;clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudPush,900)}
-async function cloudPush(){
- if(!cloudReady||!cloudUser||!cloudClient||!cloudDirty)return;
- try{const snap=cloudSnapshot(),stamp=new Date().toISOString();const {error}=await cloudClient.from("accounting_data").upsert({user_id:cloudUser.id,data:snap,updated_at:stamp},{onConflict:"user_id"});if(error)throw error;cloudStamp=stamp;cloudDirty=false;cloudMessage("Cloud sync चालू है • अभी-अभी सेव हुआ।")}
- catch(e){cloudMessage("Cloud sync error: "+(e.message||e),true)}
-}
-async function cloudPull(){
- if(!cloudReady||!cloudUser||cloudDirty||document.querySelector("dialog[open]"))return;
- try{const {data,error}=await cloudClient.from("accounting_data").select("data,updated_at").eq("user_id",cloudUser.id).maybeSingle();if(error||!data||!data.updated_at||data.updated_at===cloudStamp)return;
-  const localApi=DB.settings&&DB.settings.api;DB=cloudNormalize(data.data);if(!DB.settings.api&&localApi)DB.settings.api=localApi;cloudStamp=data.updated_at;cloudStoreLocal();render();cloudMessage("दूसरे device से आया नया data sync हो गया।")
- }catch(e){/* keep local work available if network is temporarily unavailable */}
-}
-function cloudStartPolling(){if(cloudPolling)clearInterval(cloudPolling);cloudPolling=setInterval(cloudPull,8000)}
 async function cloudInit(){
- try{if(!window.supabase||!window.supabase.createClient)throw new Error("Supabase library load नहीं हुई। Internet connection जाँचें और page refresh करें।");cloudClient=window.supabase.createClient(CLOUD_URL,CLOUD_KEY);const {data,error}=await cloudClient.auth.getSession();if(error)throw error;if(data.session){cloudUser=data.session.user;await cloudLoadRow();cloudGate(false);cloudStartPolling()}else cloudGate(true)}
- catch(e){cloudGate(true);cloudMessage(e.message||"Supabase connection failed",true)}
+ const repo=ls("gh_repo"),token=ls("gh_token");$("ghRepo").value=repo||"ownfuturebright-glitch/accounting-data";
+ if(!repo||!token){cloudGate(true);return}
+ gh={repo,token};cloudGate(false);
+ try{await cloudConnect()}catch(e){cloudReady=true;cloudMessage("Offline: data इस device पर save हो रहा है। "+e.message,true)}
 }
+window.addEventListener("online",()=>cloudPush());
 /* ===== Users & company permissions (login is optional: it turns on when an Admin is created) ===== */
 DB.users=Array.isArray(DB.users)?DB.users:[];
 const AUTH={uid:""};try{AUTH.uid=sessionStorage.getItem("acc_sess")||""}catch(e){}
